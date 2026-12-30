@@ -63,6 +63,18 @@ jobs:
           :core:data:testDebugUnitTest
           :app:testDebugUnitTest
 
+      - name: Generate Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.13
+
+      - name: Upload Gradle Wrapper
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-wrapper-8.13
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

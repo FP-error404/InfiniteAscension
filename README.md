@@ -14,10 +14,13 @@ This milestone establishes a buildable Android application before gameplay syste
 
 ## Build
 
-With Gradle 8.13 and Android SDK 36 installed:
+Requires JDK 17 and Android SDK 36.
 
-```bash
-gradle :app:assembleDebug
+The Gradle Wrapper is not committed yet. Get it from the `gradle-wrapper-8.13` CI artifact, or run `gradle wrapper --gradle-version 8.13`, then commit it. After that:
+
+```
+./gradlew :app:assembleDebug
+./gradlew :core:common:test :core:domain:test :core:application:test :core:data:testDebugUnitTest :app:testDebugUnitTest
 ```
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.

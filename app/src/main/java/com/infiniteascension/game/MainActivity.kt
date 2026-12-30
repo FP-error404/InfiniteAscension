@@ -27,7 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.infiniteascension.core.application.repository.BaseRepository
-import com.infiniteascension.core.application.repository.HeroRepository
+import androidx.activity.viewModels
+import com.infiniteascension.game.ui.HeroManagementViewModel
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.game.ui.HeroScreen
 import com.infiniteascension.game.ui.NavigationRail
@@ -56,6 +57,10 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private val heroViewModel: HeroManagementViewModel by viewModels {
+        HeroManagementViewModel.factory((application as InfiniteAscensionApplication).heroRepository)
+    }
+
     private fun applyImmersiveFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -80,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 InfiniteAscensionApp(
                     resourceRepository = game.resourceRepository,
                     baseRepository = game.baseRepository,
-                    heroRepository = game.heroRepository,
+                    heroModel = heroViewModel,
                     loadWorldAssets = { game.worldAssets }
                 )
             }
@@ -116,15 +121,14 @@ private fun InfiniteAscensionTheme(content: @Composable () -> Unit) {
 private fun InfiniteAscensionApp(
     resourceRepository: ResourceRepository,
     baseRepository: BaseRepository,
-    heroRepository: HeroRepository,
+    heroModel: HeroManagementViewModel,
     loadWorldAssets: () -> WorldAssets
 ) {
     val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
     val rooms by baseRepository.observeRooms().collectAsState(initial = emptyList())
-    val heroFlow = remember(heroRepository) { heroRepository.observeAll() }
-    val heroes by heroFlow.collectAsState<List<Hero>, List<Hero>?>(initial = null)
+    val heroes by heroModel.roster.collectAsState()
+    val heroDetails by heroModel.selected.collectAsState()
     var tab by rememberSaveable { mutableStateOf("BASE") }
-    var heroId by rememberSaveable { mutableStateOf<String?>(null) }
     val loading by produceState<Result<WorldAssets>?>(initialValue = null) {
         value = withContext(Dispatchers.IO) { runCatching(loadWorldAssets) }
     }
@@ -150,7 +154,7 @@ private fun InfiniteAscensionApp(
                     }
                     view.onHeroTapped = {
                         closePanels()
-                        heroId = it
+                        heroModel.select(it)
                         tab = "HERO"
                     }
                     view.update(rooms.associate { it.type to it.status }, selected, placeHeroes(heroes.orEmpty(), assets.manifest))
@@ -190,7 +194,7 @@ private fun InfiniteAscensionApp(
                 Box(Modifier.fillMaxSize().padding(8.dp)) {
                     NavigationRail(tab, { tab = it }, Modifier.align(Alignment.CenterStart).width(56.dp))
                     Box(Modifier.fillMaxSize().padding(start = 64.dp)) {
-                        if (tab == "HERO") HeroScreen(heroes, heroId) { heroId = it }
+                        if (tab == "HERO") HeroScreen(heroes, heroDetails, heroModel::select)
                         else Text("$tab is not available yet.", color = PrimaryText, modifier = Modifier.align(Alignment.Center))
                     }
                 }

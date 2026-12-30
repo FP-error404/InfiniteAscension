@@ -40,18 +40,15 @@ fun summarize(heroes: List<Hero>): HeroSummary {
 
 /** [heroes] is null while Room is still loading. */
 @Composable
-fun HeroScreen(heroes: List<Hero>?, selectedId: String?, onSelect: (String) -> Unit) {
-    val sorted = heroes.orEmpty().sortedWith(
-        compareBy<Hero> { it.lifeState == HeroLifeState.DEAD }.thenBy { it.identity.name }
-    )
-    val selected = sorted.firstOrNull { it.id.value == selectedId }
+fun HeroScreen(heroes: List<Hero>?, selected: Hero?, onSelect: (String) -> Unit) {
+    val sorted = heroes.orEmpty()
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (heroes == null) item { Text("Loading heroes…", color = Muted) }
             else if (sorted.isEmpty()) item { Text("No heroes in your roster yet.", color = Muted) }
             items(sorted, key = { it.id.value }) { hero ->
                 Surface(
-                    color = if (hero == selected) PanelRaised else Panel,
+                    color = if (hero.id == selected?.id) PanelRaised else Panel,
                     modifier = Modifier.fillMaxWidth().clickable { onSelect(hero.id.value) }
                 ) {
                     Column(Modifier.padding(8.dp)) {
