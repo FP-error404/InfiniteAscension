@@ -10,7 +10,7 @@ import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
-import com.infiniteascension.core.domain.base.Room
+import com.infiniteascension.core.domain.base.Room as DomainRoom
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.Hero
@@ -131,7 +131,7 @@ class GameDatabaseTest {
     @Test
     fun baseRoomCanBeSavedAndLoaded() = runBlocking {
         val repository = RoomBaseRepository(database)
-        val lobby = Room(
+        val lobby = DomainRoom(
             id = RoomId("room-lobby"),
             type = RoomType.LOBBY,
             level = 1,
