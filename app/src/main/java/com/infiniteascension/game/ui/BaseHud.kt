@@ -1,5 +1,6 @@
 package com.infiniteascension.game.ui
 
+import com.infiniteascension.core.domain.hero.Hero
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,8 +40,8 @@ internal val Panel = Color(0xFF1A1B28)
 internal val Accent = Color(0xFFA78BFA)
 internal val PrimaryText = Color(0xFFF4F1FF)
 private val HudPanel = Color(0xE01A1B28)
-private val PanelRaised = Color(0xFF242637)
-private val Muted = Color(0xFFAAA8BC)
+internal val PanelRaised = Color(0xFF242637)
+internal val Muted = Color(0xFFAAA8BC)
 private val Active = Color(0xFF8BD8BF)
 
 /**
@@ -54,6 +55,8 @@ fun BaseHud(
     selected: RoomType?,
     panelOnLeft: Boolean,
     masterOpen: Boolean,
+    heroes: List<Hero>?,
+    onNavigate: (String) -> Unit,
     onToggleMaster: () -> Unit,
     onClosePanels: () -> Unit
 ) {
@@ -72,12 +75,12 @@ fun BaseHud(
             ResourcePill("CRYSTAL", wallet.balanceOf(ResourceType.CRYSTAL), Accent)
             ResourcePill("TICKET", wallet.balanceOf(ResourceType.SUMMON_TICKET), Color(0xFF85D7C1))
         }
-        NavigationRail(onClosePanels, Modifier.align(Alignment.CenterStart).width(44.dp))
+        NavigationRail("BASE", onNavigate, Modifier.align(Alignment.CenterStart).width(56.dp))
         HudButton("MASTER", masterOpen, Modifier.align(Alignment.BottomEnd), onToggleMaster)
 
         if (selected != null) {
             val side = if (panelOnLeft) {
-                Modifier.align(Alignment.CenterStart).padding(start = 50.dp)
+                Modifier.align(Alignment.CenterStart).padding(start = 62.dp)
             } else {
                 Modifier.align(Alignment.CenterEnd)
             }
@@ -87,7 +90,7 @@ fun BaseHud(
             }
         } else if (masterOpen) {
             InfoPanel(Modifier.align(Alignment.CenterEnd)) {
-                MasterOverview()
+                MasterOverview(heroes)
                 HudButton("CLOSE", false, Modifier, onClosePanels)
             }
         }
@@ -131,37 +134,35 @@ private fun ResourcePill(label: String, amount: Long, amountColor: Color) {
 }
 
 @Composable
-private fun NavigationRail(onBase: () -> Unit, modifier: Modifier) {
+fun NavigationRail(current: String, onNavigate: (String) -> Unit, modifier: Modifier) {
     Surface(modifier = modifier, color = HudPanel, shape = RoundedCornerShape(10.dp)) {
         Column(
             modifier = Modifier.padding(4.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            NavigationItem("BASE", onClick = onBase)
-            // No use case exists for these yet, so they stay visibly unavailable.
-            NavigationItem("HERO")
-            NavigationItem("DNG")
-            NavigationItem("GACHA")
+            listOf("BASE", "HERO", "DUNGEON", "GACHA").forEach { tab ->
+                NavigationItem(tab, tab == current) { onNavigate(tab) }
+            }
             Text("M01", color = Muted, fontSize = 8.sp)
         }
     }
 }
 
 @Composable
-private fun NavigationItem(code: String, onClick: (() -> Unit)? = null) {
+private fun NavigationItem(code: String, active: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
-            .clickable(enabled = onClick != null) { onClick?.invoke() },
-        color = if (onClick != null) Color(0xFF39304F) else PanelRaised,
+            .height(48.dp)
+            .clickable(onClick = onClick),
+        color = if (active) Color(0xFF39304F) else PanelRaised,
         shape = RoundedCornerShape(7.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 code,
-                color = if (onClick != null) Accent else Muted.copy(alpha = 0.45f),
+                color = if (active) Accent else Muted,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -228,12 +229,16 @@ private fun RoomInfo(type: RoomType, room: Room?) {
 }
 
 @Composable
-private fun MasterOverview() {
+private fun MasterOverview(heroes: List<Hero>?) {
+    val summary = heroes?.let(::summarize)
     Text("MASTER", color = Muted, fontSize = 8.sp)
     Text("ASCENDANT", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
-    Text("LEVEL 01", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-    OverviewValue("HEROES", "0 / 20")
-    OverviewValue("EXPEDITIONS", "0 ACTIVE")
+    Text("LEVEL: not available", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    OverviewValue("HEROES", summary?.total?.toString() ?: "…")
+    OverviewValue("AVAILABLE", summary?.available?.toString() ?: "…")
+    OverviewValue("TRAINING", summary?.training?.toString() ?: "…")
+    OverviewValue("ON EXPEDITION", summary?.expedition?.toString() ?: "…")
+    OverviewValue("ACTIVE EXPEDITIONS", "not available")
     OverviewValue("BASE RATING", "UNRANKED")
     Text("NEXT OBJECTIVE", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
     Text("Establish your guild base.", color = PrimaryText, fontSize = 9.sp)

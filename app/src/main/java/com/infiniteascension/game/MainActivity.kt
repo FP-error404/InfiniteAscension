@@ -27,6 +27,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.infiniteascension.core.application.repository.BaseRepository
+import com.infiniteascension.core.application.repository.HeroRepository
+import com.infiniteascension.core.domain.hero.Hero
+import com.infiniteascension.game.ui.HeroScreen
+import com.infiniteascension.game.ui.NavigationRail
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 import com.infiniteascension.core.application.repository.ResourceRepository
 import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.domain.base.Room
@@ -70,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 InfiniteAscensionApp(
                     resourceRepository = game.resourceRepository,
                     baseRepository = game.baseRepository,
+                    heroRepository = game.heroRepository,
                     loadWorldAssets = { game.worldAssets }
                 )
             }
@@ -105,10 +115,15 @@ private fun InfiniteAscensionTheme(content: @Composable () -> Unit) {
 private fun InfiniteAscensionApp(
     resourceRepository: ResourceRepository,
     baseRepository: BaseRepository,
+    heroRepository: HeroRepository,
     loadWorldAssets: () -> WorldAssets
 ) {
     val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
     val rooms by baseRepository.observeRooms().collectAsState(initial = emptyList())
+    val heroFlow = remember(heroRepository) { heroRepository.observeAll() }
+    val heroes by heroFlow.collectAsState<List<Hero>, List<Hero>?>(initial = null)
+    var tab by rememberSaveable { mutableStateOf("BASE") }
+    var heroId by rememberSaveable { mutableStateOf<String?>(null) }
     val loading by produceState<Result<WorldAssets>?>(initialValue = null) {
         value = withContext(Dispatchers.IO) { runCatching(loadWorldAssets) }
     }
@@ -188,7 +203,23 @@ private fun InfiniteAscensionApp(
                 masterOpen = !masterOpen
                 selectedName = null
             },
-            onClosePanels = closePanels
+            onClosePanels = closePanels,
+            heroes = heroes,
+            onNavigate = { closePanels(); tab = it }
         )
+
+        BackHandler(enabled = tab != "BASE") { tab = "BASE" }
+        if (tab != "BASE") {
+            // Opaque overlay: the world view stays alive so its camera is preserved.
+            Surface(modifier = Modifier.fillMaxSize(), color = Background) {
+                Box(Modifier.fillMaxSize().padding(8.dp)) {
+                    NavigationRail(tab, { tab = it }, Modifier.align(Alignment.CenterStart).width(56.dp))
+                    Box(Modifier.fillMaxSize().padding(start = 64.dp)) {
+                        if (tab == "HERO") HeroScreen(heroes, heroId) { heroId = it }
+                        else Text("$tab is not available yet.", color = PrimaryText, modifier = Modifier.align(Alignment.Center))
+                    }
+                }
+            }
+        }
     }
 }
