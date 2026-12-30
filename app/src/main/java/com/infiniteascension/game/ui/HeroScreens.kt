@@ -16,18 +16,25 @@ import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLifeState
 
-data class HeroSummary(val total: Int, val available: Int, val training: Int, val expedition: Int)
+data class HeroSummary(
+    val total: Int, val living: Int, val available: Int, val training: Int, val resting: Int,
+    val expedition: Int, val injured: Int, val critical: Int, val dead: Int
+)
 
-/** DEAD Heroes are never counted as active. */
+/** [HeroSummary.total] includes DEAD Heroes; every activity count excludes them. */
 fun summarize(heroes: List<Hero>): HeroSummary {
-    val active = heroes.filter { it.lifeState != HeroLifeState.DEAD }
+    val living = heroes.filter { it.lifeState != HeroLifeState.DEAD }
+    fun doing(activity: HeroActivityState) = living.count { it.activityState == activity }
     return HeroSummary(
-        total = active.size,
-        available = active.count {
-            it.lifeState == HeroLifeState.ALIVE && it.activityState == HeroActivityState.AVAILABLE
-        },
-        training = active.count { it.activityState == HeroActivityState.TRAINING },
-        expedition = active.count { it.activityState == HeroActivityState.EXPEDITION }
+        total = heroes.size,
+        living = living.size,
+        available = doing(HeroActivityState.AVAILABLE),
+        training = doing(HeroActivityState.TRAINING),
+        resting = doing(HeroActivityState.RESTING),
+        expedition = doing(HeroActivityState.EXPEDITION),
+        injured = living.count { it.lifeState == HeroLifeState.INJURED },
+        critical = living.count { it.lifeState == HeroLifeState.CRITICAL },
+        dead = heroes.size - living.size
     )
 }
 

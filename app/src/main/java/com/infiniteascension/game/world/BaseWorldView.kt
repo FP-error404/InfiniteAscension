@@ -41,8 +41,11 @@ class BaseWorldView(
     private var camera: Camera? = null
     private var dirty = true
 
-    private val behindHero = worldBitmap()
-    private val inFrontOfHero = worldBitmap()
+    var onHeroTapped: (String) -> Unit = {}
+    private var actors: List<WorldHeroActor> = emptyList()
+    private var statics: List<DrawItem> = emptyList()
+    private var drawnFrame = -1
+    private val scene = worldBitmap()
     private val glowLayer = worldBitmap()
 
     private val src = Rect()
@@ -75,8 +78,9 @@ class BaseWorldView(
         contentDescription = "Guild base world"
     }
 
-    fun update(statuses: Map<RoomType, RoomStatus>, selected: RoomType?) {
-        if (this.statuses != statuses) {
+    fun update(statuses: Map<RoomType, RoomStatus>, selected: RoomType?, actors: List<WorldHeroActor>) {
+        if (this.statuses != statuses || this.actors != actors) {
+            this.actors = actors
             this.statuses = statuses
             dirty = true
         } else if (this.selected == selected) {
@@ -107,14 +111,16 @@ class BaseWorldView(
         canvas.drawBitmap(behindHero, 0f, 0f, tinted)
 
         val (index, remaining) = WorldScene.frameAt(heroFrames, SystemClock.uptimeMillis())
-        val hero = heroFrames[index].sprite
-        blit(
-            canvas,
-            DrawItem(hero, manifest.hero.pos.x - hero.anchor.x, manifest.hero.pos.y - hero.anchor.y),
-            tinted
-        )
-
-        canvas.drawBitmap(inFrontOfHero, 0f, 0f, tinted)
+        if (index != drawnFrame) {
+            val sprite = heroFrames[index].sprite
+            val items = statics + actors.map {
+                DrawItem(sprite, it.position.x - sprite.anchor.x, it.position.y - sprite.anchor.y, depth = it.position.y)
+            }
+            // Stable sort: ground (depth 0) stays first, then back to front.
+            compose(scene, items.sortedBy { it.depth })
+            drawnFrame = index
+        }
+        canvas.drawBitmap(scene, 0f, 0f, tinted)
         canvas.drawBitmap(glowLayer, 0f, 0f, screen)
         canvas.drawRect(left, top, right, bottom, vignette)
         drawMarkers(canvas)
@@ -161,8 +167,8 @@ class BaseWorldView(
 
     private fun rebuildLayers() {
         val layers = WorldScene.layers(manifest, statuses)
-        compose(behindHero, layers.behindHero)
-        compose(inFrontOfHero, layers.inFrontOfHero)
+        statics = layers.behindHero + layers.inFrontOfHero
+        drawnFrame = -1
 
         glowLayer.eraseColor(0)
         val glowCanvas = Canvas(glowLayer)
@@ -205,11 +211,13 @@ class BaseWorldView(
                 val camera = camera ?: return true
                 if (abs(event.x - downX) <= touchSlop && abs(event.y - downY) <= touchSlop) {
                     performClick()
-                    onBuildingTapped(
-                        WorldScene.hitTest(
-                            manifest, camera.toWorldX(event.x), camera.toWorldY(event.y)
-                        )
-                    )
+                    val x = camera.toWorldX(event.x)
+                    val y = camera.toWorldY(event.y)
+                    when (val hit = worldHit(manifest, actors, x, y)) {
+                        is WorldHitTarget.HeroTarget -> onHeroTapped(hit.heroId)
+                        is WorldHitTarget.Building -> onBuildingTapped(hit.type)
+                        WorldHitTarget.None -> onBuildingTapped(null)
+                    }
                 }
             }
         }

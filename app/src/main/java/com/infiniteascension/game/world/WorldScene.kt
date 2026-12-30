@@ -41,7 +41,8 @@ data class DrawItem(
     val x: Int,
     val y: Int,
     val alpha: Float = 1f,
-    val appearance: BuildingAppearance = BuildingAppearance.NORMAL
+    val appearance: BuildingAppearance = BuildingAppearance.NORMAL,
+    val depth: Int = 0
 )
 
 /**
@@ -95,8 +96,8 @@ object WorldScene {
         val actors: List<Pair<Int, DrawItem?>> =
             manifest.buildings.map { b ->
                 b.pos.y to item(manifest.sprite(b.asset), b.pos)
-                    .copy(appearance = appearanceOf(statuses[b.type]))
-            } + manifest.props.map { it.pos.y to item(it) } +
+                    .copy(appearance = appearanceOf(statuses[b.type]), depth = b.pos.y)
+            } + manifest.props.map { it.pos.y to item(it).copy(depth = it.pos.y) } +
                 listOf(manifest.hero.pos.y to null)
         val sorted = actors.sortedBy { it.first }.map { it.second }
         val heroIndex = sorted.indexOf(null)

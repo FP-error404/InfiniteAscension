@@ -6,6 +6,6 @@ import org.junit.Test
 class HeroSummaryTest {
     @Test
     fun emptyRosterHasZeroCounts() {
-        assertEquals(HeroSummary(0, 0, 0, 0), summarize(emptyList()))
+        assertEquals(HeroSummary(0, 0, 0, 0, 0, 0, 0, 0, 0), summarize(emptyList()))
     }
 }

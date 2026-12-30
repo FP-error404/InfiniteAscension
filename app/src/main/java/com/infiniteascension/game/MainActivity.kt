@@ -50,6 +50,7 @@ import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PrimaryText
 import com.infiniteascension.game.world.BaseWorldView
 import com.infiniteascension.game.world.WorldAssets
+import com.infiniteascension.game.world.placeHeroes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -135,37 +136,6 @@ private fun InfiniteAscensionApp(
         masterOpen = false
     }
 
-    // Development starter save. The economy values remain provisional until game balancing is approved.
-    LaunchedEffect(resourceRepository, baseRepository) {
-        withContext(Dispatchers.IO) {
-            if (resourceRepository.isEmpty()) {
-                resourceRepository.save(
-                    ResourceWallet.of(
-                        mapOf(
-                            ResourceType.GOLD to 12_500L,
-                            ResourceType.CRYSTAL to 250L,
-                            ResourceType.SUMMON_TICKET to 3L
-                        )
-                    )
-                )
-            }
-            if (baseRepository.count() == 0) {
-                baseRepository.saveAll(
-                    RoomType.entries.map { type ->
-                        Room(
-                            id = RoomId("room-${type.name.lowercase(Locale.ROOT)}"),
-                            type = type,
-                            level = 1,
-                            capacity = 0,
-                            status = if (type == RoomType.LOBBY) RoomStatus.ACTIVE else RoomStatus.LOCKED,
-                            occupantCount = 0
-                        )
-                    }
-                )
-            }
-        }
-    }
-
     BackHandler(enabled = selected != null || masterOpen, onBack = closePanels)
 
     val assets = loading?.getOrNull()
@@ -178,7 +148,12 @@ private fun InfiniteAscensionApp(
                         selectedName = type?.name
                         masterOpen = false
                     }
-                    view.update(rooms.associate { it.type to it.status }, selected)
+                    view.onHeroTapped = {
+                        closePanels()
+                        heroId = it
+                        tab = "HERO"
+                    }
+                    view.update(rooms.associate { it.type to it.status }, selected, placeHeroes(heroes.orEmpty(), assets.manifest))
                 },
                 modifier = Modifier.fillMaxSize()
             )

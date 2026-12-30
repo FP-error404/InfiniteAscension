@@ -86,6 +86,8 @@ fun BaseHud(
             }
             InfoPanel(side) {
                 RoomInfo(selected, rooms.firstOrNull { it.type == selected })
+                val capacity = rooms.firstOrNull { it.type == selected }?.capacity ?: 0
+                OverviewValue("CAPACITY", if (capacity > 0) "$capacity" else "Capacity not configured")
                 HudButton("CLOSE", false, Modifier, onClosePanels)
             }
         } else if (masterOpen) {
@@ -234,10 +236,11 @@ private fun MasterOverview(heroes: List<Hero>?) {
     Text("MASTER", color = Muted, fontSize = 8.sp)
     Text("ASCENDANT", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
     Text("LEVEL: not available", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-    OverviewValue("HEROES", summary?.total?.toString() ?: "…")
-    OverviewValue("AVAILABLE", summary?.available?.toString() ?: "…")
-    OverviewValue("TRAINING", summary?.training?.toString() ?: "…")
-    OverviewValue("ON EXPEDITION", summary?.expedition?.toString() ?: "…")
+    listOf(
+        "ROSTER" to summary?.total, "LIVING" to summary?.living, "AVAILABLE" to summary?.available,
+        "TRAINING" to summary?.training, "RESTING" to summary?.resting, "INJURED" to summary?.injured,
+        "CRITICAL" to summary?.critical, "ON EXPEDITION" to summary?.expedition, "DEAD" to summary?.dead
+    ).forEach { (label, count) -> OverviewValue(label, count?.toString() ?: "…") }
     OverviewValue("ACTIVE EXPEDITIONS", "not available")
     OverviewValue("BASE RATING", "UNRANKED")
     Text("NEXT OBJECTIVE", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
