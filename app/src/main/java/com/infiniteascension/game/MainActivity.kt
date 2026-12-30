@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.infiniteascension.core.application.repository.BaseRepository
 import com.infiniteascension.core.application.repository.ResourceRepository
 import com.infiniteascension.core.domain.base.Room
-import com.infiniteascension.core.domain.base.RoomId
+import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.resource.ResourceType
