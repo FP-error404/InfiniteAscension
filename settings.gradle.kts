@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "InfiniteAscension"
 include(":app")
+include(":core:common")
+include(":core:domain")

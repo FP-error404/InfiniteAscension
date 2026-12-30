@@ -31,8 +31,12 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug
 
-      - name: Run unit tests
-        run: gradle :app:testDebugUnitTest
+      - name: Run app and domain unit tests
+        run: >-
+          gradle
+          :app:testDebugUnitTest
+          :core:common:test
+          :core:domain:test
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
