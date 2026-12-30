@@ -108,7 +108,6 @@ class BaseWorldView(
         val bottom = camera.toWorldY(height.toFloat()) + 1f
 
         canvas.drawRect(left, top, right, bottom, grass)
-        canvas.drawBitmap(behindHero, 0f, 0f, tinted)
 
         val (index, remaining) = WorldScene.frameAt(heroFrames, SystemClock.uptimeMillis())
         if (index != drawnFrame) {
