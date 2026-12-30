@@ -1,0 +1,249 @@
+package com.infiniteascension.game.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.infiniteascension.core.domain.base.Room
+import com.infiniteascension.core.domain.base.RoomStatus
+import com.infiniteascension.core.domain.base.RoomType
+import com.infiniteascension.core.domain.resource.ResourceType
+import com.infiniteascension.core.domain.resource.ResourceWallet
+import java.text.NumberFormat
+import java.util.Locale
+
+internal val Background = Color(0xFF101018)
+internal val Panel = Color(0xFF1A1B28)
+internal val Accent = Color(0xFFA78BFA)
+internal val PrimaryText = Color(0xFFF4F1FF)
+private val HudPanel = Color(0xE01A1B28)
+private val PanelRaised = Color(0xFF242637)
+private val Muted = Color(0xFFAAA8BC)
+private val Active = Color(0xFF8BD8BF)
+
+/**
+ * HUD, navigation and information panels only; the world itself is a native view.
+ * Edge sizes are kept small so they stay outside the buildings in the safe area.
+ */
+@Composable
+fun BaseHud(
+    wallet: ResourceWallet,
+    rooms: List<Room>,
+    selected: RoomType?,
+    panelOnLeft: Boolean,
+    masterOpen: Boolean,
+    onToggleMaster: () -> Unit,
+    onClosePanels: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .padding(4.dp)
+    ) {
+        TitleBlock(Modifier.align(Alignment.TopStart))
+        Row(
+            modifier = Modifier.align(Alignment.TopEnd),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ResourcePill("GOLD", wallet.balanceOf(ResourceType.GOLD), Color(0xFFF0C979))
+            ResourcePill("CRYSTAL", wallet.balanceOf(ResourceType.CRYSTAL), Accent)
+            ResourcePill("TICKET", wallet.balanceOf(ResourceType.SUMMON_TICKET), Color(0xFF85D7C1))
+        }
+        NavigationRail(onClosePanels, Modifier.align(Alignment.CenterStart).width(44.dp))
+        HudButton("MASTER", masterOpen, Modifier.align(Alignment.BottomEnd), onToggleMaster)
+
+        if (selected != null) {
+            val side = if (panelOnLeft) {
+                Modifier.align(Alignment.CenterStart).padding(start = 50.dp)
+            } else {
+                Modifier.align(Alignment.CenterEnd)
+            }
+            InfoPanel(side) {
+                RoomInfo(selected, rooms.firstOrNull { it.type == selected })
+                HudButton("CLOSE", false, Modifier, onClosePanels)
+            }
+        } else if (masterOpen) {
+            InfoPanel(Modifier.align(Alignment.CenterEnd)) {
+                MasterOverview()
+                HudButton("CLOSE", false, Modifier, onClosePanels)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleBlock(modifier: Modifier) {
+    Surface(modifier = modifier, color = HudPanel, shape = RoundedCornerShape(7.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
+            Text(
+                "INFINITE ASCENSION",
+                color = PrimaryText,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp
+            )
+            Text("HEADQUARTERS  ·  LV. 01", color = Accent, fontSize = 7.sp, lineHeight = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun ResourcePill(label: String, amount: Long, amountColor: Color) {
+    Surface(color = HudPanel, shape = RoundedCornerShape(7.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(label, color = Muted, fontSize = 8.sp)
+            Text(
+                NumberFormat.getIntegerInstance(Locale.US).format(amount),
+                color = amountColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavigationRail(onBase: () -> Unit, modifier: Modifier) {
+    Surface(modifier = modifier, color = HudPanel, shape = RoundedCornerShape(10.dp)) {
+        Column(
+            modifier = Modifier.padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            NavigationItem("BASE", onClick = onBase)
+            // No use case exists for these yet, so they stay visibly unavailable.
+            NavigationItem("HERO")
+            NavigationItem("DNG")
+            NavigationItem("GACHA")
+            Text("M01", color = Muted, fontSize = 8.sp)
+        }
+    }
+}
+
+@Composable
+private fun NavigationItem(code: String, onClick: (() -> Unit)? = null) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clickable(enabled = onClick != null) { onClick?.invoke() },
+        color = if (onClick != null) Color(0xFF39304F) else PanelRaised,
+        shape = RoundedCornerShape(7.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                code,
+                color = if (onClick != null) Accent else Muted.copy(alpha = 0.45f),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudButton(label: String, highlighted: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        color = if (highlighted) Color(0xFF39304F) else HudPanel,
+        shape = RoundedCornerShape(7.dp)
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = Accent,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun InfoPanel(modifier: Modifier, content: @Composable () -> Unit) {
+    Surface(modifier = modifier.width(168.dp), color = HudPanel, shape = RoundedCornerShape(10.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun RoomInfo(type: RoomType, room: Room?) {
+    val subtitle = when (type) {
+        RoomType.LOBBY -> "Hero gathering"
+        RoomType.TRAINING -> "Improve stats"
+        RoomType.SYNTHESIS -> "Combine materials"
+        RoomType.BLACKSMITH -> "Equipment"
+        RoomType.RECREATION -> "Recovery"
+        RoomType.SUMMONING -> "Recruit heroes"
+    }
+    val status = room?.status
+    Text(
+        status?.name ?: "LOADING",
+        color = if (status == RoomStatus.ACTIVE) Active else Muted,
+        fontSize = 8.sp,
+        fontWeight = FontWeight.Bold
+    )
+    Text(type.name, color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
+    Text(subtitle, color = Muted, fontSize = 9.sp)
+    if (room != null) {
+        Text("LEVEL %02d".format(Locale.US, room.level), color = Accent, fontSize = 9.sp)
+    }
+    Spacer(Modifier.height(2.dp))
+    Text("Facility features are under construction.", color = Muted, fontSize = 8.sp)
+}
+
+@Composable
+private fun MasterOverview() {
+    Text("MASTER", color = Muted, fontSize = 8.sp)
+    Text("ASCENDANT", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
+    Text("LEVEL 01", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    OverviewValue("HEROES", "0 / 20")
+    OverviewValue("EXPEDITIONS", "0 ACTIVE")
+    OverviewValue("BASE RATING", "UNRANKED")
+    Text("NEXT OBJECTIVE", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+    Text("Establish your guild base.", color = PrimaryText, fontSize = 9.sp)
+    Text("PROJECT FOUNDATION  ·  GAMEPLAY SYSTEMS UNDER CONSTRUCTION", color = Muted, fontSize = 7.sp)
+}
+
+@Composable
+private fun OverviewValue(label: String, value: String) {
+    Column {
+        Text(label, color = Muted, fontSize = 7.sp)
+        Text(value, color = PrimaryText, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
