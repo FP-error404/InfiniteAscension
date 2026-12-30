@@ -18,3 +18,5 @@ rootProject.name = "InfiniteAscension"
 include(":app")
 include(":core:common")
 include(":core:domain")
+include(":core:application")
+include(":core:data")

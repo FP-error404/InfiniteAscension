@@ -1,6 +1,11 @@
 package com.infiniteascension.game
 
 import android.os.Bundle
+import android.os.Build
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -17,12 +22,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +45,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.infiniteascension.core.application.repository.BaseRepository
+import com.infiniteascension.core.application.repository.ResourceRepository
+import com.infiniteascension.core.domain.base.Room
+import com.infiniteascension.core.domain.base.RoomId
+import com.infiniteascension.core.domain.base.RoomStatus
+import com.infiniteascension.core.domain.base.RoomType
+import com.infiniteascension.core.domain.resource.ResourceType
+import com.infiniteascension.core.domain.resource.ResourceWallet
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.util.Locale
 
 private val Background = Color(0xFF101018)
 private val Panel = Color(0xFF1A1B28)
@@ -43,13 +66,43 @@ private val Muted = Color(0xFFAAA8BC)
 private val PrimaryText = Color(0xFFF4F1FF)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            InfiniteAscensionTheme {
-                InfiniteAscensionApp()
+    private fun applyImmersiveFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        applyImmersiveFullscreen()
+        val game = application as InfiniteAscensionApplication
+        setContent {
+            InfiniteAscensionTheme {
+                InfiniteAscensionApp(
+                    resourceRepository = game.resourceRepository,
+                    baseRepository = game.baseRepository
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveFullscreen()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveFullscreen()
     }
 }
 
@@ -68,7 +121,44 @@ private fun InfiniteAscensionTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun InfiniteAscensionApp() {
+private fun InfiniteAscensionApp(
+    resourceRepository: ResourceRepository,
+    baseRepository: BaseRepository
+) {
+    val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
+    val rooms by baseRepository.observeRooms().collectAsState(initial = emptyList())
+
+    // Development starter save. The economy values remain provisional until game balancing is approved.
+    LaunchedEffect(resourceRepository, baseRepository) {
+        withContext(Dispatchers.IO) {
+            if (resourceRepository.isEmpty()) {
+                resourceRepository.save(
+                    ResourceWallet.of(
+                        mapOf(
+                            ResourceType.GOLD to 12_500L,
+                            ResourceType.CRYSTAL to 250L,
+                            ResourceType.SUMMON_TICKET to 3L
+                        )
+                    )
+                )
+            }
+            if (baseRepository.count() == 0) {
+                baseRepository.saveAll(
+                    RoomType.entries.map { type ->
+                        Room(
+                            id = RoomId("room-${type.name.lowercase(Locale.ROOT)}"),
+                            type = type,
+                            level = 1,
+                            capacity = 0,
+                            status = if (type == RoomType.LOBBY) RoomStatus.ACTIVE else RoomStatus.LOCKED,
+                            occupantCount = 0
+                        )
+                    }
+                )
+            }
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Background
@@ -76,9 +166,10 @@ private fun InfiniteAscensionApp() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .windowInsetsPadding(WindowInsets.displayCutout)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            TopStatusBar()
+            TopStatusBar(wallet)
             Spacer(modifier = Modifier.height(9.dp))
             Row(
                 modifier = Modifier
@@ -92,6 +183,7 @@ private fun InfiniteAscensionApp() {
                         .fillMaxHeight()
                 )
                 BaseWorldPanel(
+                    rooms = rooms,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -107,7 +199,7 @@ private fun InfiniteAscensionApp() {
 }
 
 @Composable
-private fun TopStatusBar() {
+private fun TopStatusBar(wallet: ResourceWallet) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -130,11 +222,11 @@ private fun TopStatusBar() {
             )
         }
         Spacer(modifier = Modifier.weight(1f))
-        ResourcePill(label = "GOLD", amount = "12,500", amountColor = Color(0xFFF0C979))
+        ResourcePill(label = "GOLD", amount = formatResource(wallet.balanceOf(ResourceType.GOLD)), amountColor = Color(0xFFF0C979))
         Spacer(modifier = Modifier.width(7.dp))
-        ResourcePill(label = "CRYSTAL", amount = "250", amountColor = Accent)
+        ResourcePill(label = "CRYSTAL", amount = formatResource(wallet.balanceOf(ResourceType.CRYSTAL)), amountColor = Accent)
         Spacer(modifier = Modifier.width(7.dp))
-        ResourcePill(label = "TICKET", amount = "3", amountColor = Color(0xFF85D7C1))
+        ResourcePill(label = "TICKET", amount = formatResource(wallet.balanceOf(ResourceType.SUMMON_TICKET)), amountColor = Color(0xFF85D7C1))
     }
 }
 
@@ -225,7 +317,7 @@ private fun NavigationItem(
 }
 
 @Composable
-private fun BaseWorldPanel(modifier: Modifier = Modifier) {
+private fun BaseWorldPanel(rooms: List<Room>, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         color = Panel,
@@ -233,6 +325,7 @@ private fun BaseWorldPanel(modifier: Modifier = Modifier) {
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             BaseGridBackground(modifier = Modifier.fillMaxSize())
+            val roomStatus = rooms.associate { it.type to it.status.name }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -266,17 +359,17 @@ private fun BaseWorldPanel(modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        RoomTile("LOBBY", "Hero gathering", "ACTIVE", Modifier.weight(1f))
-                        RoomTile("TRAINING", "Improve stats", "LOCKED", Modifier.weight(1f))
-                        RoomTile("SYNTHESIS", "Combine materials", "LOCKED", Modifier.weight(1f))
+                        RoomTile("LOBBY", "Hero gathering", roomStatus[RoomType.LOBBY] ?: "LOADING", Modifier.weight(1f))
+                        RoomTile("TRAINING", "Improve stats", roomStatus[RoomType.TRAINING] ?: "LOADING", Modifier.weight(1f))
+                        RoomTile("SYNTHESIS", "Combine materials", roomStatus[RoomType.SYNTHESIS] ?: "LOADING", Modifier.weight(1f))
                     }
                     Row(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        RoomTile("BLACKSMITH", "Equipment", "LOCKED", Modifier.weight(1f))
-                        RoomTile("RECREATION", "Recovery", "LOCKED", Modifier.weight(1f))
-                        RoomTile("SUMMONING", "Recruit heroes", "LOCKED", Modifier.weight(1f))
+                        RoomTile("BLACKSMITH", "Equipment", roomStatus[RoomType.BLACKSMITH] ?: "LOADING", Modifier.weight(1f))
+                        RoomTile("RECREATION", "Recovery", roomStatus[RoomType.RECREATION] ?: "LOADING", Modifier.weight(1f))
+                        RoomTile("SUMMONING", "Recruit heroes", roomStatus[RoomType.SUMMONING] ?: "LOADING", Modifier.weight(1f))
                     }
                 }
                 Spacer(modifier = Modifier.height(7.dp))
@@ -455,3 +548,7 @@ private fun OverviewValue(label: String, value: String) {
         )
     }
 }
+
+
+private fun formatResource(amount: Long): String =
+    NumberFormat.getIntegerInstance(Locale.US).format(amount)
