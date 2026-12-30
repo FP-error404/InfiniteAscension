@@ -41,7 +41,7 @@ import java.time.Instant
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class GameDatabaseTest {
     private lateinit var database: GameDatabase
     private lateinit var databaseName: String
