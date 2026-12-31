@@ -11,7 +11,9 @@ class WorldAssets private constructor(
     val manifest: WorldManifest,
     private val bitmaps: Map<String, Bitmap>,
     val outlines: Map<RoomType, Bitmap>,
-    val lockIcon: Bitmap
+    val lockIcon: Bitmap,
+    /** Small pointer drawn above the player character so it is not mistaken for a Hero. */
+    val playerMarker: Bitmap
 ) {
     fun bitmap(asset: String): Bitmap = requireNotNull(bitmaps[asset]) { "Missing bitmap $asset" }
 
@@ -43,7 +45,10 @@ class WorldAssets private constructor(
                     requireNotNull(bitmaps[building.asset]), manifest.selectionColor
                 )
             }
-            return WorldAssets(manifest, bitmaps, outlines, createLockIcon(manifest.selectionColor))
+            return WorldAssets(
+                manifest, bitmaps, outlines,
+                createLockIcon(manifest.selectionColor), createPlayerMarker(manifest.selectionColor)
+            )
         }
 
         private fun outline(source: Bitmap, color: Int): Bitmap {
@@ -59,9 +64,20 @@ class WorldAssets private constructor(
             )
         }
 
+        private fun createPlayerMarker(gold: Int): Bitmap = iconOf(
+            gold,
+            listOf(
+                "kkkkkkk",
+                "kgggggk",
+                ".kgggk.",
+                "..kgk..",
+                "...k..."
+            )
+        )
+
         /** The v1.0 asset pack has no lock badge, so a tiny one is built here. */
         private fun createLockIcon(gold: Int): Bitmap {
-            val rows = listOf(
+            return iconOf(gold, listOf(
                 "...kkkkk...",
                 "..kgggggk..",
                 ".kggkkkggk.",
@@ -74,7 +90,10 @@ class WorldAssets private constructor(
                 "kggggkggggk",
                 "kgggggggggk",
                 "kkkkkkkkkkk"
-            )
+            ))
+        }
+
+        private fun iconOf(gold: Int, rows: List<String>): Bitmap {
             val ink = Color.rgb(23, 20, 42)
             val width = rows.first().length
             val colors = IntArray(width * rows.size) {

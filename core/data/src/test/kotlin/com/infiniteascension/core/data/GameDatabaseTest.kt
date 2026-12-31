@@ -63,8 +63,8 @@ class GameDatabaseTest {
     }
 
     @Test
-    fun databaseCreatesVersionOneSchema() {
-        assertEquals(1, database.openHelper.readableDatabase.version)
+    fun databaseCreatesVersionTwoSchema() {
+        assertEquals(2, database.openHelper.readableDatabase.version)
     }
 
     @Test

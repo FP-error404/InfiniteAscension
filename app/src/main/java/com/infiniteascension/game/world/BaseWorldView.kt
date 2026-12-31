@@ -2,253 +2,304 @@ package com.infiniteascension.game.world
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
-import android.graphics.Shader
+import android.graphics.RectF
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
+import com.infiniteascension.core.application.player.PlayerSession
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Native Canvas renderer for the base world. Static content is composed once into
- * world-sized bitmaps; a redraw happens only when the hero frame or state changes.
+ * Native view of the base world: it owns touch input, the virtual joystick and the frame
+ * loop. Movement rules live in [PlayerSession] and drawing in [WorldRenderer].
+ *
+ * Frames are requested continuously only while the player is walking. Standing still, the
+ * view redraws when the idle animation changes; while inactive or hidden, not at all.
  */
 @SuppressLint("ViewConstructor")
 class BaseWorldView(
     context: Context,
-    private val assets: WorldAssets
+    private val assets: WorldAssets,
+    private val hudRegions: HudRegions
 ) : View(context) {
 
     var onBuildingTapped: (RoomType?) -> Unit = {}
+    var onHeroTapped: (String) -> Unit = {}
+
+    var session: PlayerSession? = null
+        set(value) {
+            if (field === value) return
+            releaseJoystick()
+            field = value
+            invalidate()
+        }
 
     private val manifest = assets.manifest
+    private val renderer = WorldRenderer(assets)
     private val heroFrames = requireNotNull(manifest.assets[manifest.hero.asset]).animation
+    private val pose = PlayerPose()
 
-    private var statuses: Map<RoomType, RoomStatus> = emptyMap()
     private var selected: RoomType? = null
-    private var camera: Camera? = null
-    private var dirty = true
-
-    var onHeroTapped: (String) -> Unit = {}
     private var actors: List<WorldHeroActor> = emptyList()
-    private var statics: List<DrawItem> = emptyList()
-    private var drawnFrame = -1
-    private val scene = worldBitmap()
-    private val glowLayer = worldBitmap()
+    private var camera: Camera? = null
+    private var active = true
 
-    private val src = Rect()
-    private val dst = Rect()
-
-    private val plain = pixelPaint()
-    private val tinted = pixelPaint().apply { colorFilter = nightFilter() }
-    private val screen = pixelPaint().apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-    }
-    private val grass = pixelPaint().apply {
-        shader = BitmapShader(assets.bitmap("grass"), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        colorFilter = tinted.colorFilter
-    }
-    private val vignette = pixelPaint().apply {
-        shader = BitmapShader(assets.bitmap("vignette"), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-    }
-
-    // Room-state filters are baked into the layers; the night tint is applied afterwards.
-    private val dimmed = pixelPaint().apply { colorFilter = stateFilter(0.55f, 0.85f) }
-    private val locked = pixelPaint().apply { colorFilter = stateFilter(0.25f, 0.75f) }
-
-    private val nextFrame = Runnable { invalidate() }
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var joystick: JoystickModel? = null
+    private var stick = StickVector.ZERO
+    private var stickPointer = NO_POINTER
+    private var tapPointer = NO_POINTER
     private var downX = 0f
     private var downY = 0f
 
+    private val density = resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val joystickBase = assets.bitmap("joystick_base")
+    private val joystickKnob = assets.bitmap("joystick_knob")
+    private val joystickPaint = pixelPaint()
+    private val screenRect = RectF()
+    private var joystickScale = 1
+
+    private val nextIdleFrame = Runnable { invalidate() }
+    private var frameNanos = 0L
+    private val step: () -> Boolean = {
+        val player = session
+        if (player == null) {
+            false
+        } else {
+            player.onFrame(frameNanos)
+            invalidate()
+            player.isWalking
+        }
+    }
+    private val frameCallback: Choreographer.FrameCallback = Choreographer.FrameCallback { nanos ->
+        frameNanos = nanos
+        loop.dispatch(step)
+    }
+    private val loop: FrameLoop = FrameLoop(
+        post = { Choreographer.getInstance().postFrameCallback(frameCallback) },
+        cancel = { Choreographer.getInstance().removeFrameCallback(frameCallback) }
+    )
+
     init {
         isClickable = true
-        contentDescription = "Guild base world"
+        contentDescription = "Guild base world with movement joystick"
     }
 
     fun update(statuses: Map<RoomType, RoomStatus>, selected: RoomType?, actors: List<WorldHeroActor>) {
-        if (this.statuses != statuses || this.actors != actors) {
-            this.actors = actors
-            this.statuses = statuses
-            dirty = true
-        } else if (this.selected == selected) {
-            return
-        }
         this.selected = selected
+        this.actors = actors
+        renderer.setStatuses(statuses)
+        renderer.setHeroes(actors)
         invalidate()
+    }
+
+    /** Inactive means covered by another screen: input is dropped and no frame is requested. */
+    fun setActive(value: Boolean) {
+        if (active == value) return
+        active = value
+        if (value) invalidate() else halt()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         camera = if (w > 0 && h > 0) Camera.fit(manifest, w, h) else null
+        placeJoystick()
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        placeJoystick()
+        return super.onApplyWindowInsets(insets)
+    }
+
+    /** Bottom-left, clear of a display cutout, at a whole multiple of the art's size. */
+    private fun placeJoystick() {
+        if (width == 0 || height == 0) return
+        joystickScale = (JOYSTICK_DP * density / joystickBase.width).roundToInt().coerceAtLeast(1)
+        val radius = joystickBase.width * joystickScale / 2f
+        val cutout = rootWindowInsets?.displayCutout
+        val margin = JOYSTICK_MARGIN_DP * density
+        val model = JoystickModel(
+            centerX = (cutout?.safeInsetLeft ?: 0) + margin + radius,
+            centerY = height - (cutout?.safeInsetBottom ?: 0) - margin - radius,
+            radius = radius
+        )
+        joystick = model
+        // Without this a drag starting near the edge can be taken as the system Back gesture.
+        systemGestureExclusionRects = listOf(
+            Rect(
+                (model.centerX - radius).toInt(), (model.centerY - radius).toInt(),
+                (model.centerX + radius).toInt(), (model.centerY + radius).toInt()
+            )
+        )
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val camera = camera ?: return
-        if (dirty) rebuildLayers()
+        val now = SystemClock.uptimeMillis()
+        val (frame, untilNextFrame) = WorldScene.frameAt(heroFrames, now)
+        updatePose(now)
 
         canvas.save()
         canvas.translate(camera.offsetX, camera.offsetY)
         canvas.scale(camera.scale, camera.scale)
-
-        val left = camera.toWorldX(0f) - 1f
-        val top = camera.toWorldY(0f) - 1f
-        val right = camera.toWorldX(width.toFloat()) + 1f
-        val bottom = camera.toWorldY(height.toFloat()) + 1f
-
-        canvas.drawRect(left, top, right, bottom, grass)
-
-        val (index, remaining) = WorldScene.frameAt(heroFrames, SystemClock.uptimeMillis())
-        if (index != drawnFrame) {
-            val sprite = heroFrames[index].sprite
-            val items = statics + actors.map {
-                DrawItem(sprite, it.position.x - sprite.anchor.x, it.position.y - sprite.anchor.y, depth = it.position.y)
-            }
-            // Stable sort: ground (depth 0) stays first, then back to front.
-            compose(scene, items.sortedBy { it.depth })
-            drawnFrame = index
-        }
-        canvas.drawBitmap(scene, 0f, 0f, tinted)
-        canvas.drawBitmap(glowLayer, 0f, 0f, screen)
-        canvas.drawRect(left, top, right, bottom, vignette)
-        drawMarkers(canvas)
+        renderer.draw(
+            canvas, camera,
+            left = camera.toWorldX(0f) - 1f,
+            top = camera.toWorldY(0f) - 1f,
+            right = camera.toWorldX(width.toFloat()) + 1f,
+            bottom = camera.toWorldY(height.toFloat()) + 1f,
+            heroFrame = heroFrames[frame].sprite,
+            player = pose,
+            selected = selected
+        )
         canvas.restore()
+        drawJoystick(canvas)
 
-        removeCallbacks(nextFrame)
-        postDelayed(nextFrame, remaining)
+        removeCallbacks(nextIdleFrame)
+        if (active && !loop.isRunning) postDelayed(nextIdleFrame, untilNextFrame)
     }
 
-    /** Restarts the idle loop when the app returns to the foreground. */
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE) invalidate()
+    private fun updatePose(now: Long) {
+        val player = session
+        pose.visible = player != null
+        if (player == null) return
+        val sheet = manifest.playerSprite
+        pose.x = player.x
+        pose.y = player.y
+        pose.row = sheet.row(player.facing)
+        pose.column = sheet.column(player.isWalking, player.walkSeconds, now)
     }
 
-    override fun onDetachedFromWindow() {
-        removeCallbacks(nextFrame)
-        super.onDetachedFromWindow()
+    private fun drawJoystick(canvas: Canvas) {
+        val model = joystick ?: return
+        if (session == null) return
+        joystickPaint.alpha = if (stickPointer == NO_POINTER) IDLE_ALPHA else 255
+        screenRect.set(
+            model.centerX - model.radius, model.centerY - model.radius,
+            model.centerX + model.radius, model.centerY + model.radius
+        )
+        canvas.drawBitmap(joystickBase, null, screenRect, joystickPaint)
+        val half = joystickKnob.width * joystickScale / 2f
+        val x = model.centerX + stick.x * model.radius * KNOB_TRAVEL
+        val y = model.centerY + stick.y * model.radius * KNOB_TRAVEL
+        screenRect.set(x - half, y - half, x + half, y + half)
+        canvas.drawBitmap(joystickKnob, null, screenRect, joystickPaint)
     }
 
-    /** Lock badges and the selection outline sit above lighting so they stay readable. */
-    private fun drawMarkers(canvas: Canvas) {
-        manifest.buildings.forEach { building ->
-            if (building.type == selected) {
-                val anchor = manifest.sprite(building.asset).anchor
-                canvas.drawBitmap(
-                    requireNotNull(assets.outlines[building.type]),
-                    (building.pos.x - anchor.x - WorldAssets.OUTLINE).toFloat(),
-                    (building.pos.y - anchor.y - WorldAssets.OUTLINE).toFloat(),
-                    plain
-                )
-            }
-            if (appearanceOf(statuses[building.type]) == BuildingAppearance.LOCKED) {
-                val area = building.hitArea
-                canvas.drawBitmap(
-                    assets.lockIcon,
-                    (area.x + (area.w - assets.lockIcon.width) / 2).toFloat(),
-                    (area.y + (area.h - assets.lockIcon.height) / 2).toFloat(),
-                    plain
-                )
-            }
-        }
+    private fun steer(x: Float, y: Float) {
+        val model = joystick ?: return
+        val player = session ?: return
+        stick = model.vector(x, y)
+        player.steer(stick.x, stick.y)
+        if (player.isWalking) loop.start() else loop.stop()
+        invalidate()
     }
 
-    private fun rebuildLayers() {
-        val layers = WorldScene.layers(manifest, statuses)
-        statics = layers.behindHero + layers.inFrontOfHero
-        drawnFrame = -1
-
-        glowLayer.eraseColor(0)
-        val glowCanvas = Canvas(glowLayer)
-        val glowPaint = pixelPaint().apply { xfermode = screen.xfermode }
-        layers.glows.forEach {
-            glowPaint.alpha = (it.alpha * 255).roundToInt()
-            blit(glowCanvas, it, glowPaint)
-        }
-        dirty = false
+    private fun releaseJoystick() {
+        stickPointer = NO_POINTER
+        stick = StickVector.ZERO
+        session?.release()
+        loop.stop()
+        invalidate()
     }
 
-    private fun compose(target: Bitmap, items: List<DrawItem>) {
-        target.eraseColor(0)
-        val canvas = Canvas(target)
-        items.forEach {
-            val paint = when (it.appearance) {
-                BuildingAppearance.NORMAL -> plain
-                BuildingAppearance.DIMMED -> dimmed
-                BuildingAppearance.LOCKED -> locked
-            }
-            blit(canvas, it, paint)
-        }
+    private fun halt() {
+        tapPointer = NO_POINTER
+        releaseJoystick()
+        removeCallbacks(nextIdleFrame)
     }
 
-    private fun blit(canvas: Canvas, item: DrawItem, paint: Paint) {
-        val area = item.sprite.src
-        src.set(area.x, area.y, area.x + area.w, area.y + area.h)
-        dst.set(item.x, item.y, item.x + area.w, item.y + area.h)
-        canvas.drawBitmap(assets.bitmap(item.sprite.asset), src, dst, paint)
-    }
-
+    /** Pointers are tracked by id so one finger can walk while another taps a building. */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-            }
-            MotionEvent.ACTION_UP -> {
-                val camera = camera ?: return true
-                if (abs(event.x - downX) <= touchSlop && abs(event.y - downY) <= touchSlop) {
-                    performClick()
-                    val x = camera.toWorldX(event.x)
-                    val y = camera.toWorldY(event.y)
-                    when (val hit = worldHit(manifest, actors, x, y)) {
-                        is WorldHitTarget.HeroTarget -> onHeroTapped(hit.heroId)
-                        is WorldHitTarget.Building -> onBuildingTapped(hit.type)
-                        WorldHitTarget.None -> onBuildingTapped(null)
-                    }
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    if (stickPointer != NO_POINTER) releaseJoystick()
+                    tapPointer = NO_POINTER
                 }
+                val index = event.actionIndex
+                val x = event.getX(index)
+                val y = event.getY(index)
+                if (!active || hudRegions.contains(x, y)) return true
+                if (stickPointer == NO_POINTER && session != null && joystick?.captures(x, y) == true) {
+                    stickPointer = event.getPointerId(index)
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    steer(x, y)
+                } else if (tapPointer == NO_POINTER) {
+                    tapPointer = event.getPointerId(index)
+                    downX = x
+                    downY = y
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val walking = event.findPointerIndex(stickPointer)
+                if (walking >= 0) steer(event.getX(walking), event.getY(walking))
+                val tapping = event.findPointerIndex(tapPointer)
+                if (tapping >= 0 && movedTooFar(event.getX(tapping), event.getY(tapping))) {
+                    tapPointer = NO_POINTER
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val index = event.actionIndex
+                val id = event.getPointerId(index)
+                if (id == stickPointer) {
+                    releaseJoystick()
+                } else if (id == tapPointer) {
+                    tapPointer = NO_POINTER
+                    val x = event.getX(index)
+                    val y = event.getY(index)
+                    if (!movedTooFar(x, y)) tap(x, y)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                tapPointer = NO_POINTER
+                releaseJoystick()
             }
         }
         return true
     }
 
-    private fun worldBitmap(): Bitmap =
-        Bitmap.createBitmap(manifest.width, manifest.height, Bitmap.Config.ARGB_8888)
+    private fun movedTooFar(x: Float, y: Float) = abs(x - downX) > touchSlop || abs(y - downY) > touchSlop
 
-    /** Nearest-neighbour, no anti-aliasing, no dithering. */
-    private fun pixelPaint() = Paint().apply {
-        isAntiAlias = false
-        isFilterBitmap = false
-        isDither = false
-    }
-
-    private fun stateFilter(saturation: Float, brightness: Float): ColorMatrixColorFilter {
-        val matrix = ColorMatrix().apply { setSaturation(saturation) }
-        matrix.postConcat(ColorMatrix().apply { setScale(brightness, brightness, brightness, 1f) })
-        return ColorMatrixColorFilter(matrix)
-    }
-
-    private fun nightFilter(): ColorMatrixColorFilter {
-        val tint = manifest.nightTint
-        val matrix = ColorMatrix().apply {
-            setScale(
-                (tint shr 16 and 0xFF) / 255f,
-                (tint shr 8 and 0xFF) / 255f,
-                (tint and 0xFF) / 255f,
-                1f
-            )
+    private fun tap(screenX: Float, screenY: Float) {
+        val camera = camera ?: return
+        performClick()
+        when (val hit = worldHit(manifest, actors, camera.toWorldX(screenX), camera.toWorldY(screenY))) {
+            is WorldHitTarget.HeroTarget -> onHeroTapped(hit.heroId)
+            is WorldHitTarget.Building -> onBuildingTapped(hit.type)
+            WorldHitTarget.None -> onBuildingTapped(null)
         }
-        return ColorMatrixColorFilter(matrix)
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) invalidate() else halt()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) halt() else invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        halt()
+        super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val NO_POINTER = -1
+        const val JOYSTICK_DP = 112f
+        const val JOYSTICK_MARGIN_DP = 12f
+        const val KNOB_TRAVEL = 0.6f
+        const val IDLE_ALPHA = 190
     }
 }

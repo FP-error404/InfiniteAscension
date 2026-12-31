@@ -32,7 +32,7 @@
   "base_ground",
   "groundDecor",
   "shadows",
-  "buildings+props+hero urut pos.y",
+  "buildings+props urut pos.y; hero+MC digambar di atasnya, objek yang lebih depan digambar ulang",
   "nightTint",
   "glows",
   "vignette",
@@ -669,6 +669,105 @@
     450
    ],
    "worldSize": [
+    800,
+    450
+   ],
+   "anchor": [
+    0,
+    0
+   ]
+  },
+  "mc": {
+   "file": "characters/mc.png",
+   "size": [
+    240,
+    128
+   ],
+   "anchor": [
+    12,
+    31
+   ]
+  },
+  "joystick_base": {
+   "file": "ui/joystick_base.png",
+   "size": [
+    64,
+    64
+   ],
+   "anchor": [
+    32,
+    32
+   ]
+  },
+  "joystick_knob": {
+   "file": "ui/joystick_knob.png",
+   "size": [
+    28,
+    28
+   ],
+   "anchor": [
+    14,
+    14
+   ]
+  },
+  "interior_lobby": {
+   "file": "interiors/lobby.png",
+   "size": [
+    800,
+    450
+   ],
+   "anchor": [
+    0,
+    0
+   ]
+  },
+  "interior_training": {
+   "file": "interiors/training.png",
+   "size": [
+    800,
+    450
+   ],
+   "anchor": [
+    0,
+    0
+   ]
+  },
+  "interior_synthesis": {
+   "file": "interiors/synthesis.png",
+   "size": [
+    800,
+    450
+   ],
+   "anchor": [
+    0,
+    0
+   ]
+  },
+  "interior_blacksmith": {
+   "file": "interiors/blacksmith.png",
+   "size": [
+    800,
+    450
+   ],
+   "anchor": [
+    0,
+    0
+   ]
+  },
+  "interior_recreation": {
+   "file": "interiors/recreation.png",
+   "size": [
+    800,
+    450
+   ],
+   "anchor": [
+    0,
+    0
+   ]
+  },
+  "interior_summoning": {
+   "file": "interiors/summoning.png",
+   "size": [
     800,
     450
    ],
@@ -5695,14 +5794,6 @@
     225
    ],
    "frame": "prop"
-  },
-  {
-   "asset": "shadows",
-   "pos": [
-    400,
-    249
-   ],
-   "frame": "hero"
   }
  ],
  "buildings": [
@@ -5718,6 +5809,14 @@
     77,
     163,
     125
+   ],
+   "collision": [
+    [
+     -76,
+     -46,
+     152,
+     40
+    ]
    ]
   },
   {
@@ -5732,6 +5831,14 @@
     97,
     116,
     95
+   ],
+   "collision": [
+    [
+     -58,
+     -64,
+     116,
+     62
+    ]
    ]
   },
   {
@@ -5746,6 +5853,26 @@
     86,
     109,
     107
+   ],
+   "collision": [
+    [
+     -33,
+     -36,
+     66,
+     32
+    ],
+    [
+     -55,
+     -24,
+     22,
+     20
+    ],
+    [
+     26,
+     -18,
+     28,
+     18
+    ]
    ]
   },
   {
@@ -5760,6 +5887,32 @@
     244,
     117,
     101
+   ],
+   "collision": [
+    [
+     -50,
+     -44,
+     90,
+     36
+    ],
+    [
+     -56,
+     -14,
+     20,
+     14
+    ],
+    [
+     -8,
+     -12,
+     26,
+     12
+    ],
+    [
+     40,
+     -20,
+     20,
+     18
+    ]
    ]
   },
   {
@@ -5774,6 +5927,14 @@
     244,
     118,
     100
+   ],
+   "collision": [
+    [
+     -58,
+     -70,
+     116,
+     70
+    ]
    ]
   },
   {
@@ -5788,6 +5949,26 @@
     262,
     113,
     109
+   ],
+   "collision": [
+    [
+     -40,
+     -66,
+     80,
+     10
+    ],
+    [
+     -54,
+     -56,
+     108,
+     44
+    ],
+    [
+     -40,
+     -12,
+     80,
+     10
+    ]
    ]
   }
  ],
@@ -8890,5 +9071,334 @@
    400,
    250
   ]
+ },
+ "walkable": [
+  118,
+  86,
+  564,
+  310
+ ],
+ "playerSpawn": [
+  320,
+  232
+ ],
+ "playerBody": {
+  "halfWidth": 6,
+  "above": 7,
+  "below": 1
+ },
+ "propCollision": [
+  {
+   "asset": "trees",
+   "frame": "pine",
+   "box": [
+    -6,
+    -8,
+    12,
+    8
+   ]
+  },
+  {
+   "asset": "trees",
+   "frame": "violet",
+   "box": [
+    -7,
+    -8,
+    14,
+    8
+   ]
+  },
+  {
+   "asset": "lanterns",
+   "frame": "lantern",
+   "box": [
+    -3,
+    -4,
+    6,
+    4
+   ]
+  },
+  {
+   "asset": "crystals",
+   "frame": "cluster",
+   "box": [
+    -12,
+    -10,
+    24,
+    10
+   ]
+  }
+ ],
+ "playerSprite": {
+  "asset": "mc",
+  "frameSize": [
+   24,
+   32
+  ],
+  "rows": {
+   "DOWN": 0,
+   "LEFT": 1,
+   "RIGHT": 2,
+   "UP": 3
+  },
+  "idle": {
+   "firstColumn": 0,
+   "durationsMs": [
+    450,
+    200,
+    220,
+    260
+   ]
+  },
+  "walk": {
+   "firstColumn": 4,
+   "frames": 6,
+   "frameDurationMs": 100
+  }
+ },
+ "interiors": {
+  "LOBBY": {
+   "asset": "interior_lobby",
+   "player": [
+    300,
+    386
+   ],
+   "heroSlots": [
+    [
+     230,
+     252
+    ],
+    [
+     370,
+     252
+    ],
+    [
+     180,
+     230
+    ],
+    [
+     420,
+     230
+    ],
+    [
+     252,
+     306
+    ],
+    [
+     348,
+     306
+    ],
+    [
+     196,
+     292
+    ],
+    [
+     398,
+     272
+    ],
+    [
+     130,
+     240
+    ],
+    [
+     470,
+     250
+    ],
+    [
+     212,
+     346
+    ],
+    [
+     338,
+     346
+    ],
+    [
+     262,
+     346
+    ],
+    [
+     408,
+     372
+    ],
+    [
+     152,
+     348
+    ],
+    [
+     196,
+     384
+    ]
+   ]
+  },
+  "TRAINING": {
+   "asset": "interior_training",
+   "player": [
+    300,
+    386
+   ],
+   "heroSlots": [
+    [
+     230,
+     252
+    ],
+    [
+     370,
+     252
+    ],
+    [
+     300,
+     244
+    ],
+    [
+     300,
+     314
+    ],
+    [
+     230,
+     310
+    ],
+    [
+     370,
+     310
+    ],
+    [
+     146,
+     238
+    ],
+    [
+     436,
+     240
+    ],
+    [
+     146,
+     320
+    ],
+    [
+     436,
+     326
+    ],
+    [
+     250,
+     376
+    ],
+    [
+     342,
+     376
+    ],
+    [
+     262,
+     188
+    ],
+    [
+     338,
+     188
+    ],
+    [
+     176,
+     188
+    ],
+    [
+     414,
+     188
+    ]
+   ]
+  },
+  "SYNTHESIS": {
+   "asset": "interior_synthesis",
+   "player": [
+    300,
+    386
+   ],
+   "heroSlots": []
+  },
+  "BLACKSMITH": {
+   "asset": "interior_blacksmith",
+   "player": [
+    300,
+    386
+   ],
+   "heroSlots": []
+  },
+  "RECREATION": {
+   "asset": "interior_recreation",
+   "player": [
+    300,
+    386
+   ],
+   "heroSlots": [
+    [
+     252,
+     232
+    ],
+    [
+     348,
+     232
+    ],
+    [
+     300,
+     228
+    ],
+    [
+     212,
+     274
+    ],
+    [
+     400,
+     252
+    ],
+    [
+     252,
+     300
+    ],
+    [
+     348,
+     302
+    ],
+    [
+     302,
+     298
+    ],
+    [
+     214,
+     330
+    ],
+    [
+     264,
+     346
+    ],
+    [
+     322,
+     340
+    ],
+    [
+     432,
+     236
+    ],
+    [
+     208,
+     226
+    ],
+    [
+     338,
+     382
+    ],
+    [
+     252,
+     384
+    ],
+    [
+     206,
+     382
+    ]
+   ]
+  },
+  "SUMMONING": {
+   "asset": "interior_summoning",
+   "player": [
+    300,
+    386
+   ],
+   "heroSlots": []
+  }
  }
 }

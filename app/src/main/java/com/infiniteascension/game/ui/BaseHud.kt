@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infiniteascension.core.domain.base.Room
@@ -32,6 +33,7 @@ import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
+import com.infiniteascension.game.world.HudRegions
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -45,8 +47,9 @@ internal val Muted = Color(0xFFAAA8BC)
 private val Active = Color(0xFF8BD8BF)
 
 /**
- * HUD, navigation and information panels only; the world itself is a native view.
- * Edge sizes are kept small so they stay outside the buildings in the safe area.
+ * HUD, navigation and information panels only; the world itself is a native view, which
+ * also owns the joystick in the bottom-left corner. Edge sizes are kept small so they stay
+ * outside the buildings in the safe area, and every widget reports itself to [regions].
  */
 @Composable
 fun BaseHud(
@@ -56,6 +59,7 @@ fun BaseHud(
     panelOnLeft: Boolean,
     masterOpen: Boolean,
     heroes: List<Hero>?,
+    regions: HudRegions,
     onNavigate: (String) -> Unit,
     onToggleMaster: () -> Unit,
     onClosePanels: () -> Unit
@@ -66,32 +70,46 @@ fun BaseHud(
             .windowInsetsPadding(WindowInsets.displayCutout)
             .padding(4.dp)
     ) {
-        TitleBlock(Modifier.align(Alignment.TopStart))
+        // The rail sits under the title so that it stays above the joystick.
+        Column(
+            modifier = Modifier.align(Alignment.TopStart),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            TitleBlock(Modifier.hudRegion(regions, "title"))
+            NavigationRail(
+                "BASE", onNavigate,
+                Modifier.width(56.dp).hudRegion(regions, "rail"),
+                itemHeight = 40.dp
+            )
+        }
         Row(
-            modifier = Modifier.align(Alignment.TopEnd),
+            modifier = Modifier.align(Alignment.TopEnd).hudRegion(regions, "resources"),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ResourcePill("GOLD", wallet.balanceOf(ResourceType.GOLD), Color(0xFFF0C979))
             ResourcePill("CRYSTAL", wallet.balanceOf(ResourceType.CRYSTAL), Accent)
             ResourcePill("TICKET", wallet.balanceOf(ResourceType.SUMMON_TICKET), Color(0xFF85D7C1))
         }
-        NavigationRail("BASE", onNavigate, Modifier.align(Alignment.CenterStart).width(56.dp))
-        HudButton("MASTER", masterOpen, Modifier.align(Alignment.BottomEnd), onToggleMaster)
+        HudButton(
+            "MASTER", masterOpen,
+            Modifier.align(Alignment.BottomEnd).hudRegion(regions, "master"), onToggleMaster
+        )
 
         if (selected != null) {
             val side = if (panelOnLeft) {
-                Modifier.align(Alignment.CenterStart).padding(start = 62.dp)
+                // Beside the rail and above the joystick.
+                Modifier.align(Alignment.TopStart).padding(start = 62.dp, top = 34.dp)
             } else {
                 Modifier.align(Alignment.CenterEnd)
             }
-            InfoPanel(side) {
+            InfoPanel(side.hudRegion(regions, "room")) {
                 RoomInfo(selected, rooms.firstOrNull { it.type == selected })
                 val capacity = rooms.firstOrNull { it.type == selected }?.capacity ?: 0
                 OverviewValue("CAPACITY", if (capacity > 0) "$capacity" else "Capacity not configured")
                 HudButton("CLOSE", false, Modifier, onClosePanels)
             }
         } else if (masterOpen) {
-            InfoPanel(Modifier.align(Alignment.CenterEnd)) {
+            InfoPanel(Modifier.align(Alignment.CenterEnd).hudRegion(regions, "overview")) {
                 MasterOverview(heroes)
                 HudButton("CLOSE", false, Modifier, onClosePanels)
             }
@@ -136,7 +154,12 @@ private fun ResourcePill(label: String, amount: Long, amountColor: Color) {
 }
 
 @Composable
-fun NavigationRail(current: String, onNavigate: (String) -> Unit, modifier: Modifier) {
+fun NavigationRail(
+    current: String,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier,
+    itemHeight: Dp = 48.dp
+) {
     Surface(modifier = modifier, color = HudPanel, shape = RoundedCornerShape(10.dp)) {
         Column(
             modifier = Modifier.padding(4.dp),
@@ -144,19 +167,18 @@ fun NavigationRail(current: String, onNavigate: (String) -> Unit, modifier: Modi
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             listOf("BASE", "HERO", "DUNGEON", "GACHA").forEach { tab ->
-                NavigationItem(tab, tab == current) { onNavigate(tab) }
+                NavigationItem(tab, tab == current, itemHeight) { onNavigate(tab) }
             }
-            Text("M01", color = Muted, fontSize = 8.sp)
         }
     }
 }
 
 @Composable
-private fun NavigationItem(code: String, active: Boolean, onClick: () -> Unit) {
+private fun NavigationItem(code: String, active: Boolean, height: Dp, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(height)
             .clickable(onClick = onClick),
         color = if (active) Color(0xFF39304F) else PanelRaised,
         shape = RoundedCornerShape(7.dp)
@@ -174,7 +196,7 @@ private fun NavigationItem(code: String, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HudButton(label: String, highlighted: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun HudButton(label: String, highlighted: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         modifier = modifier.clickable(onClick = onClick),
         color = if (highlighted) Color(0xFF39304F) else HudPanel,
@@ -204,6 +226,7 @@ private fun InfoPanel(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
+/** Shown for a building that cannot be entered; open buildings lead to their interior. */
 @Composable
 private fun RoomInfo(type: RoomType, room: Room?) {
     val subtitle = when (type) {
@@ -227,7 +250,17 @@ private fun RoomInfo(type: RoomType, room: Room?) {
         Text("LEVEL %02d".format(Locale.US, room.level), color = Accent, fontSize = 9.sp)
     }
     Spacer(Modifier.height(2.dp))
-    Text("Facility features are under construction.", color = Muted, fontSize = 8.sp)
+    Text(
+        when (status) {
+            RoomStatus.LOCKED -> "This building is locked."
+            RoomStatus.BUILDING -> "Construction is in progress."
+            RoomStatus.DISABLED -> "This building is disabled."
+            RoomStatus.ACTIVE, RoomStatus.UPGRADING -> "Tap the building again to enter."
+            null -> "Room data is still loading."
+        },
+        color = Muted,
+        fontSize = 8.sp
+    )
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.infiniteascension.game.world
 
 import com.infiniteascension.core.domain.base.RoomType
+import com.infiniteascension.core.domain.player.FacingDirection
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,7 +28,39 @@ data class AssetDef(
 
 data class Placement(val asset: String, val frame: String?, val pos: Point, val alpha: Float = 1f)
 
-data class BuildingDef(val type: RoomType, val asset: String, val pos: Point, val hitArea: Area)
+/**
+ * Three separate shapes: the sprite (visual bounds), [hitArea] (tap bounds) and
+ * [collision] (ground footprint, relative to [pos]).
+ */
+data class BuildingDef(
+    val type: RoomType,
+    val asset: String,
+    val pos: Point,
+    val hitArea: Area,
+    val collision: List<Area>
+)
+
+/** The walker's footprint around its feet anchor. */
+data class BodyDef(val halfWidth: Int, val above: Int, val below: Int)
+
+/** Ground footprint, relative to the placement, of every prop using this atlas frame. */
+data class PropCollision(val asset: String, val frame: String, val box: Area)
+
+/** Sheet layout of the player character: one row per facing, idle columns then walk columns. */
+data class PlayerSpriteDef(
+    val asset: String,
+    val frameWidth: Int,
+    val frameHeight: Int,
+    val rows: Map<FacingDirection, Int>,
+    val idleFirstColumn: Int,
+    val idleDurationsMs: List<Long>,
+    val walkFirstColumn: Int,
+    val walkFrames: Int,
+    val walkFrameMs: Long
+)
+
+/** [player] and [heroSlots] are feet positions on the interior background. */
+data class InteriorDef(val asset: String, val player: Point, val heroSlots: List<Point>)
 
 data class WorldManifest(
     val width: Int,
@@ -42,7 +75,13 @@ data class WorldManifest(
     val buildings: List<BuildingDef>,
     val props: List<Placement>,
     val glows: List<Placement>,
-    val hero: Placement
+    val hero: Placement,
+    val walkable: Area,
+    val playerSpawn: Point,
+    val playerBody: BodyDef,
+    val playerSprite: PlayerSpriteDef,
+    val propCollision: List<PropCollision>,
+    val interiors: Map<RoomType, InteriorDef>
 ) {
     /** Sprite for a static placement: a named atlas frame, or the whole image. */
     fun sprite(asset: String, frame: String? = null): Sprite {
@@ -86,14 +125,54 @@ data class WorldManifest(
                         type = RoomType.valueOf(item.getString("roomType")),
                         asset = item.getString("asset"),
                         pos = item.getJSONArray("pos").toPoint(),
-                        hitArea = Area(hit.getInt(0), hit.getInt(1), hit.getInt(2), hit.getInt(3))
+                        hitArea = hit.toBox(),
+                        collision = item.getJSONArray("collision").arrays().map { it.toBox() }
                     )
                 },
                 props = root.getJSONArray("props").objects().map(::parsePlacement),
                 glows = root.getJSONArray("glows").objects().map(::parsePlacement),
-                hero = parsePlacement(root.getJSONObject("heroSpawn"))
+                hero = parsePlacement(root.getJSONObject("heroSpawn")),
+                walkable = root.getJSONArray("walkable").toBox(),
+                playerSpawn = root.getJSONArray("playerSpawn").toPoint(),
+                playerBody = root.getJSONObject("playerBody").let {
+                    BodyDef(it.getInt("halfWidth"), it.getInt("above"), it.getInt("below"))
+                },
+                playerSprite = parsePlayerSprite(root.getJSONObject("playerSprite")),
+                propCollision = root.getJSONArray("propCollision").objects().map {
+                    PropCollision(it.getString("asset"), it.getString("frame"), it.getJSONArray("box").toBox())
+                },
+                interiors = parseInteriors(root.getJSONObject("interiors"))
             )
         }
+
+        private fun parsePlayerSprite(json: JSONObject): PlayerSpriteDef {
+            val size = json.getJSONArray("frameSize")
+            val rows = json.getJSONObject("rows")
+            val idle = json.getJSONObject("idle")
+            val walk = json.getJSONObject("walk")
+            val durations = idle.getJSONArray("durationsMs")
+            return PlayerSpriteDef(
+                asset = json.getString("asset"),
+                frameWidth = size.getInt(0),
+                frameHeight = size.getInt(1),
+                rows = FacingDirection.entries.associateWith { rows.getInt(it.name) },
+                idleFirstColumn = idle.getInt("firstColumn"),
+                idleDurationsMs = List(durations.length()) { durations.getLong(it) },
+                walkFirstColumn = walk.getInt("firstColumn"),
+                walkFrames = walk.getInt("frames"),
+                walkFrameMs = walk.getLong("frameDurationMs")
+            )
+        }
+
+        private fun parseInteriors(json: JSONObject): Map<RoomType, InteriorDef> =
+            RoomType.entries.associateWith { type ->
+                val interior = json.getJSONObject(type.name)
+                InteriorDef(
+                    asset = interior.getString("asset"),
+                    player = interior.getJSONArray("player").toPoint(),
+                    heroSlots = interior.getJSONArray("heroSlots").arrays().map { it.toPoint() }
+                )
+            }
 
         private fun parseAsset(key: String, json: JSONObject): AssetDef {
             val size = json.getJSONArray("size")
@@ -128,6 +207,10 @@ data class WorldManifest(
             (0xFF000000L or hex.removePrefix("#").toLong(16)).toInt()
 
         private fun JSONArray.toPoint() = Point(getInt(0), getInt(1))
+
+        private fun JSONArray.toBox() = Area(getInt(0), getInt(1), getInt(2), getInt(3))
+
+        private fun JSONArray.arrays(): List<JSONArray> = List(length()) { getJSONArray(it) }
 
         private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
 

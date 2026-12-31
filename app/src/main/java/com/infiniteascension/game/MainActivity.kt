@@ -1,64 +1,60 @@
 package com.infiniteascension.game
 
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import android.view.WindowManager
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
-import com.infiniteascension.core.application.repository.BaseRepository
-import androidx.activity.viewModels
-import com.infiniteascension.game.ui.HeroManagementViewModel
-import com.infiniteascension.core.domain.hero.Hero
-import com.infiniteascension.game.ui.HeroScreen
-import com.infiniteascension.game.ui.NavigationRail
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.infiniteascension.core.application.repository.BaseRepository
 import com.infiniteascension.core.application.repository.ResourceRepository
-import com.infiniteascension.core.common.RoomId
-import com.infiniteascension.core.domain.base.Room
-import com.infiniteascension.core.domain.base.RoomStatus
-import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
+import com.infiniteascension.game.interior.RoomInteriorScreen
 import com.infiniteascension.game.ui.Accent
 import com.infiniteascension.game.ui.Background
 import com.infiniteascension.game.ui.BaseHud
+import com.infiniteascension.game.ui.BaseWorldViewModel
+import com.infiniteascension.game.ui.HeroManagementViewModel
+import com.infiniteascension.game.ui.HeroScreen
+import com.infiniteascension.game.ui.NavigationRail
 import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PrimaryText
 import com.infiniteascension.game.world.BaseWorldView
-import com.infiniteascension.game.world.WorldAssets
+import com.infiniteascension.game.world.HudRegions
 import com.infiniteascension.game.world.placeHeroes
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val heroViewModel: HeroManagementViewModel by viewModels {
         HeroManagementViewModel.factory((application as InfiniteAscensionApplication).heroRepository)
+    }
+    private val worldViewModel: BaseWorldViewModel by viewModels {
+        val game = application as InfiniteAscensionApplication
+        BaseWorldViewModel.factory({ game.worldAssets }, game.playerRepository, game.playerStateSaver)
     }
 
     private fun applyImmersiveFullscreen() {
@@ -86,7 +82,7 @@ class MainActivity : ComponentActivity() {
                     resourceRepository = game.resourceRepository,
                     baseRepository = game.baseRepository,
                     heroModel = heroViewModel,
-                    loadWorldAssets = { game.worldAssets }
+                    worldModel = worldViewModel
                 )
             }
         }
@@ -95,6 +91,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveFullscreen()
+        worldViewModel.resume()
+    }
+
+    override fun onPause() {
+        worldViewModel.pause()
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -122,70 +124,88 @@ private fun InfiniteAscensionApp(
     resourceRepository: ResourceRepository,
     baseRepository: BaseRepository,
     heroModel: HeroManagementViewModel,
-    loadWorldAssets: () -> WorldAssets
+    worldModel: BaseWorldViewModel
 ) {
     val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
     val rooms by baseRepository.observeRooms().collectAsState(initial = emptyList())
     val heroes by heroModel.roster.collectAsState()
     val heroDetails by heroModel.selected.collectAsState()
+    val world by worldModel.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf("BASE") }
-    val loading by produceState<Result<WorldAssets>?>(initialValue = null) {
-        value = withContext(Dispatchers.IO) { runCatching(loadWorldAssets) }
-    }
-    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var masterOpen by rememberSaveable { mutableStateOf(false) }
-    val selected = selectedName?.let { RoomType.valueOf(it) }
+    val regions = remember { HudRegions() }
+    val selected = world.navigation.inspected
+    val interior = world.navigation.interior
     val closePanels = {
-        selectedName = null
+        worldModel.back()
         masterOpen = false
     }
 
     BackHandler(enabled = selected != null || masterOpen, onBack = closePanels)
 
-    val assets = loading?.getOrNull()
+    val assets = world.assets
     Box(modifier = Modifier.fillMaxSize().background(Background)) {
         if (assets != null) {
+            val actors = remember(assets, heroes) { placeHeroes(heroes.orEmpty(), assets.manifest) }
+            // The world view stays composed under other screens, so nothing is reloaded or moved.
             AndroidView(
-                factory = { context -> BaseWorldView(context, assets) },
+                factory = { context -> BaseWorldView(context, assets, regions) },
                 update = { view ->
                     view.onBuildingTapped = { type ->
-                        selectedName = type?.name
                         masterOpen = false
+                        worldModel.tapBuilding(type, rooms)
                     }
                     view.onHeroTapped = {
                         closePanels()
                         heroModel.select(it)
                         tab = "HERO"
                     }
-                    view.update(rooms.associate { it.type to it.status }, selected, placeHeroes(heroes.orEmpty(), assets.manifest))
+                    view.session = world.session
+                    view.setActive(tab == "BASE" && interior == null)
+                    view.update(rooms.associate { it.type to it.status }, selected, actors)
                 },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Text(
-                text = if (loading == null) "Loading base…" else "World assets could not be loaded.",
+                text = if (world.loadFailed) "World assets could not be loaded." else "Loading base…",
                 color = PrimaryText,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
 
-        BaseHud(
-            wallet = wallet,
-            rooms = rooms,
-            selected = selected,
-            // Open the panel on the side away from the tapped building.
-            panelOnLeft = assets != null && assets.manifest.buildings.any {
-                it.type == selected && it.pos.x > assets.manifest.center.x
-            },
-            masterOpen = masterOpen,
-            onToggleMaster = {
-                masterOpen = !masterOpen
-                selectedName = null
-            },
-            onClosePanels = closePanels,
-            heroes = heroes,
-            onNavigate = { closePanels(); tab = it }
-        )
+        if (assets != null && interior != null) {
+            RoomInteriorScreen(
+                assets = assets,
+                type = interior,
+                room = rooms.firstOrNull { it.type == interior },
+                heroes = heroes,
+                detail = heroDetails,
+                summonTickets = wallet.balanceOf(ResourceType.SUMMON_TICKET),
+                onSelectHero = heroModel::select,
+                onBack = worldModel::back
+            )
+        } else {
+            BaseHud(
+                wallet = wallet,
+                rooms = rooms,
+                selected = selected,
+                // Open the panel on the side away from the tapped building.
+                panelOnLeft = assets != null && assets.manifest.buildings.any {
+                    it.type == selected && it.pos.x > assets.manifest.center.x
+                },
+                masterOpen = masterOpen,
+                onToggleMaster = {
+                    val open = !masterOpen
+                    closePanels()
+                    masterOpen = open
+                },
+                onClosePanels = closePanels,
+                heroes = heroes,
+                regions = regions,
+                onNavigate = { closePanels(); tab = it }
+            )
+        }
 
         BackHandler(enabled = tab != "BASE") { tab = "BASE" }
         if (tab != "BASE") {

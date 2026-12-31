@@ -1,8 +1,11 @@
 # Pending repository steps
 
-After a green CI run:
+After the first green build:
 
-1. Commit the files from the `gradle-wrapper-8.13` artifact (`chmod +x gradlew`).
-2. Commit the JSON from `infinite-ascension-room-schema-v1` into `core/data/schemas/`.
+1. Commit the schema JSON that Room wrote to `core/data/schemas/` (also uploaded by CI as
+   `infinite-ascension-room-schema`).
+
+The Gradle Wrapper is now committed. Keep `gradlew` executable
+(`git update-index --chmod=+x gradlew` if your checkout lost the flag).
 
 Build commands are in README.md.

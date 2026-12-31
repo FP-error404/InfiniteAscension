@@ -70,7 +70,7 @@ fun HeroScreen(heroes: List<Hero>?, selected: Hero?, onSelect: (String) -> Unit)
 }
 
 @Composable
-private fun HeroDetail(hero: Hero) {
+internal fun HeroDetail(hero: Hero) {
     val p = hero.progression
     val skills = p.skillLevels.entries.joinToString { "${it.key.value} Lv ${it.value}" }
     listOf(

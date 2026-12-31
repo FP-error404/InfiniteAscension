@@ -1,0 +1,125 @@
+package com.infiniteascension.core.data
+
+import android.app.Application
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteDatabase
+import com.infiniteascension.core.common.HeroId
+import com.infiniteascension.core.common.RoomId
+import com.infiniteascension.core.data.local.GameDatabase
+import com.infiniteascension.core.data.repository.RoomBaseRepository
+import com.infiniteascension.core.data.repository.RoomHeroRepository
+import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
+import com.infiniteascension.core.data.repository.RoomResourceRepository
+import com.infiniteascension.core.domain.base.RoomStatus
+import com.infiniteascension.core.domain.hero.HeroActivityState
+import com.infiniteascension.core.domain.player.PlayerBaseState
+import com.infiniteascension.core.domain.player.WorldPosition
+import com.infiniteascension.core.domain.resource.ResourceType
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Builds a version 1 database by hand (the schema shipped by M01) and opens it with the
+ * production factory. Room validates every table after migrating, and the assertions
+ * prove that no row was lost, so a destructive fallback would fail this test.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MigrationTest {
+    private lateinit var app: Application
+    private var database: GameDatabase? = null
+
+    @Before
+    fun createVersionOne() {
+        app = RuntimeEnvironment.getApplication()
+        app.deleteDatabase(GameDatabase.DATABASE_NAME)
+        val db: SQLiteDatabase =
+            app.openOrCreateDatabase(GameDatabase.DATABASE_NAME, Context.MODE_PRIVATE, null)
+        VERSION_1_SCHEMA.forEach(db::execSQL)
+        VERSION_1_ROWS.forEach(db::execSQL)
+        db.version = 1
+        db.close()
+    }
+
+    @After
+    fun tearDown() {
+        database?.close()
+        app.deleteDatabase(GameDatabase.DATABASE_NAME)
+    }
+
+    @Test
+    fun upgradingKeepsEveryExistingRow() = runBlocking {
+        val db = GameDatabase.create(app).also { database = it }
+
+        val hero = requireNotNull(RoomHeroRepository(db).findById(HeroId("hero-1")))
+        assertEquals("Astra", hero.identity.name)
+        assertEquals(HeroActivityState.TRAINING, hero.activityState)
+        assertEquals(1, hero.identity.personalityTraits.size)
+        assertEquals(1, hero.progression.skillLevels.size)
+
+        val room = requireNotNull(RoomBaseRepository(db).findById(RoomId("room-lobby")))
+        assertEquals(RoomStatus.ACTIVE, room.status)
+
+        val wallet = RoomResourceRepository(db).observeWallet().first()
+        assertEquals(12_500L, wallet.balanceOf(ResourceType.GOLD))
+        assertEquals(2, db.openHelper.readableDatabase.version)
+    }
+
+    @Test
+    fun upgradingAddsAnEmptyUsablePlayerTable() = runBlocking {
+        val db = GameDatabase.create(app).also { database = it }
+        val players = RoomPlayerBaseRepository(db)
+
+        assertNull(players.load())
+        players.save(PlayerBaseState(WorldPosition(5f, 6f)))
+        assertEquals(WorldPosition(5f, 6f), players.load()?.position)
+    }
+
+    @Test
+    fun versionOneTriggersStillGuardResources() {
+        val db = GameDatabase.create(app).also { database = it }
+        val error = assertThrows(SQLiteConstraintException::class.java) {
+            db.openHelper.writableDatabase.execSQL(
+                "UPDATE resource_balances SET amount = -1 WHERE resourceType = 'GOLD'"
+            )
+        }
+        assertTrue(error.message.orEmpty().contains("resource balance"))
+    }
+
+    private companion object {
+        val VERSION_1_SCHEMA = listOf(
+            "CREATE TABLE IF NOT EXISTS `heroes` (`id` TEXT NOT NULL, `templateId` TEXT NOT NULL, `name` TEXT NOT NULL, `rarity` TEXT NOT NULL, `classType` TEXT NOT NULL, `level` INTEGER NOT NULL, `experience` INTEGER NOT NULL, `advancementRank` INTEGER NOT NULL, `currentHp` INTEGER NOT NULL, `maxHp` INTEGER NOT NULL, `fatigue` INTEGER NOT NULL, `stress` INTEGER NOT NULL, `loyalty` INTEGER NOT NULL, `criticalDeadline` TEXT, `lifeState` TEXT NOT NULL, `activityState` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_heroes_lifeState` ON `heroes` (`lifeState`)",
+            "CREATE INDEX IF NOT EXISTS `index_heroes_activityState` ON `heroes` (`activityState`)",
+            "CREATE TABLE IF NOT EXISTS `hero_traits` (`heroId` TEXT NOT NULL, `trait` TEXT NOT NULL, PRIMARY KEY(`heroId`, `trait`), FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_hero_traits_heroId` ON `hero_traits` (`heroId`)",
+            "CREATE TABLE IF NOT EXISTS `hero_skills` (`heroId` TEXT NOT NULL, `skillId` TEXT NOT NULL, `level` INTEGER NOT NULL, PRIMARY KEY(`heroId`, `skillId`), FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_hero_skills_heroId` ON `hero_skills` (`heroId`)",
+            "CREATE TABLE IF NOT EXISTS `base_rooms` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `level` INTEGER NOT NULL, `capacity` INTEGER NOT NULL, `status` TEXT NOT NULL, `occupantCount` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_base_rooms_type` ON `base_rooms` (`type`)",
+            "CREATE TABLE IF NOT EXISTS `resource_balances` (`resourceType` TEXT NOT NULL, `amount` INTEGER NOT NULL, PRIMARY KEY(`resourceType`))",
+            "CREATE TRIGGER IF NOT EXISTS resource_balance_non_negative_insert BEFORE INSERT ON resource_balances WHEN NEW.amount < 0 BEGIN SELECT RAISE(ABORT, 'resource balance cannot be negative'); END",
+            "CREATE TRIGGER IF NOT EXISTS resource_balance_non_negative_update BEFORE UPDATE OF amount ON resource_balances WHEN NEW.amount < 0 BEGIN SELECT RAISE(ABORT, 'resource balance cannot be negative'); END"
+        )
+
+        val VERSION_1_ROWS = listOf(
+            "INSERT INTO heroes VALUES ('hero-1','template-1','Astra','RARE','MAGE',3,120,0,90,100,5,5,80,NULL,'ALIVE','TRAINING')",
+            "INSERT INTO hero_traits VALUES ('hero-1','BRAVE')",
+            "INSERT INTO hero_skills VALUES ('hero-1','arcane-bolt',2)",
+            "INSERT INTO base_rooms VALUES ('room-lobby','LOBBY',1,0,'ACTIVE',0)",
+            "INSERT INTO resource_balances VALUES ('GOLD',12500)"
+        )
+    }
+}
