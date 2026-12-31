@@ -7,6 +7,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.infiniteascension.core.application.player.InteriorPositionStore
 import com.infiniteascension.core.application.player.PlayerSession
 import com.infiniteascension.core.application.player.PlayerStateSaver
 import com.infiniteascension.core.application.repository.PlayerBaseRepository
@@ -14,12 +15,14 @@ import com.infiniteascension.core.domain.base.Room
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.player.PlayerBaseState
 import com.infiniteascension.core.domain.player.WorldPosition
+import com.infiniteascension.game.interior.InteriorWorld
 import com.infiniteascension.game.navigation.NavigationState
 import com.infiniteascension.game.navigation.RoomNavigationController
 import com.infiniteascension.game.world.WorldAssets
 import com.infiniteascension.game.world.WorldCollisionData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +35,9 @@ data class BaseWorldUiState(
     val assets: WorldAssets? = null,
     val session: PlayerSession? = null,
     val loadFailed: Boolean = false,
-    val navigation: NavigationState = NavigationState()
+    val navigation: NavigationState = NavigationState(),
+    /** The walk inside the current room; null outside and while its position is being read. */
+    val interiorSession: PlayerSession? = null
 )
 
 /**
@@ -43,10 +48,13 @@ class BaseWorldViewModel(
     loadAssets: () -> WorldAssets,
     private val repository: PlayerBaseRepository,
     private val saver: PlayerStateSaver,
+    private val interiors: InteriorPositionStore,
     private val saved: SavedStateHandle
 ) : ViewModel() {
     private val navigator = RoomNavigationController()
     private var foreground = false
+    private var interiorRoom: RoomType? = null
+    private var interiorJob: Job? = null
 
     private val mutableState = MutableStateFlow(
         BaseWorldUiState(navigation = NavigationState(interior = roomIn(INTERIOR), inspected = roomIn(INSPECTED)))
@@ -69,6 +77,8 @@ class BaseWorldViewModel(
             )
             if (!foreground) session.pause()
             mutableState.update { it.copy(assets = assets, session = session) }
+            // The app may have been recreated while the player was inside a room.
+            openInterior(mutableState.value.navigation.interior)
         }
     }
 
@@ -88,12 +98,14 @@ class BaseWorldViewModel(
     fun resume() {
         foreground = true
         mutableState.value.session?.resume()
+        mutableState.value.interiorSession?.resume()
     }
 
     /** Called when the app leaves the foreground: movement stops and the position is saved. */
     fun pause() {
         foreground = false
         mutableState.value.session?.pause()
+        mutableState.value.interiorSession?.pause()
     }
 
     fun tapBuilding(type: RoomType?, rooms: List<Room>) {
@@ -113,6 +125,31 @@ class BaseWorldViewModel(
         saved[INTERIOR] = navigation.interior?.name
         saved[INSPECTED] = navigation.inspected?.name
         mutableState.update { it.copy(navigation = navigation) }
+        openInterior(navigation.interior)
+    }
+
+    /** Keeps at most one interior session: the room on screen. Leaving stops and saves it. */
+    private fun openInterior(room: RoomType?) {
+        if (room == interiorRoom) return
+        val assets = mutableState.value.assets ?: return
+        interiorJob?.cancel()
+        mutableState.value.interiorSession?.let {
+            it.release()
+            it.save()
+        }
+        mutableState.update { it.copy(interiorSession = null) }
+        interiorRoom = room
+        if (room == null) return
+        interiorJob = viewModelScope.launch {
+            val interior = assets.manifest.interiors.getValue(room)
+            val session = interiors.open(
+                room,
+                InteriorWorld.collision(assets.manifest, interior),
+                WorldPosition(interior.player.x.toFloat(), interior.player.y.toFloat())
+            )
+            if (!foreground) session.pause()
+            mutableState.update { it.copy(interiorSession = session) }
+        }
     }
 
     private fun roomIn(key: String): RoomType? =
@@ -126,10 +163,11 @@ class BaseWorldViewModel(
         fun factory(
             loadAssets: () -> WorldAssets,
             repository: PlayerBaseRepository,
-            saver: PlayerStateSaver
+            saver: PlayerStateSaver,
+            interiors: InteriorPositionStore
         ) = viewModelFactory {
             initializer {
-                BaseWorldViewModel(loadAssets, repository, saver, createSavedStateHandle())
+                BaseWorldViewModel(loadAssets, repository, saver, interiors, createSavedStateHandle())
             }
         }
     }

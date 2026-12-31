@@ -2,6 +2,7 @@ package com.infiniteascension.game.world
 
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.player.FacingDirection
+import com.infiniteascension.game.interior.HotspotKind
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,8 +60,29 @@ data class PlayerSpriteDef(
     val walkFrameMs: Long
 )
 
-/** [player] and [heroSlots] are feet positions on the interior background. */
-data class InteriorDef(val asset: String, val player: Point, val heroSlots: List<Point>)
+/** [visual] is highlighted while the player's feet are inside [zone]. */
+data class HotspotDef(val id: String, val kind: HotspotKind, val visual: Area, val zone: Area)
+
+/**
+ * A piece of furniture cut out of the room background: [src] in the front atlas, drawn at
+ * [pos] over every character whose feet are above [depth].
+ */
+data class OccluderDef(val src: Area, val pos: Point, val depth: Int)
+
+/**
+ * One room. [player] is the door spawn and [heroSlots] are feet positions. [walkable] and
+ * [collision] limit the player's feet; they are independent of what the pictures cover.
+ */
+data class InteriorDef(
+    val asset: String,
+    val front: String,
+    val player: Point,
+    val walkable: Area,
+    val collision: List<Area>,
+    val occluders: List<OccluderDef>,
+    val hotspots: List<HotspotDef>,
+    val heroSlots: List<Point>
+)
 
 data class WorldManifest(
     val width: Int,
@@ -169,7 +191,25 @@ data class WorldManifest(
                 val interior = json.getJSONObject(type.name)
                 InteriorDef(
                     asset = interior.getString("asset"),
+                    front = interior.getString("front"),
                     player = interior.getJSONArray("player").toPoint(),
+                    walkable = interior.getJSONArray("walkable").toBox(),
+                    collision = interior.getJSONArray("collision").arrays().map { it.toBox() },
+                    occluders = interior.getJSONArray("occluders").objects().map {
+                        OccluderDef(
+                            it.getJSONArray("src").toBox(),
+                            it.getJSONArray("pos").toPoint(),
+                            it.getInt("depth")
+                        )
+                    },
+                    hotspots = interior.getJSONArray("hotspots").objects().map {
+                        HotspotDef(
+                            it.getString("id"),
+                            HotspotKind.valueOf(it.getString("kind")),
+                            it.getJSONArray("visual").toBox(),
+                            it.getJSONArray("zone").toBox()
+                        )
+                    },
                     heroSlots = interior.getJSONArray("heroSlots").arrays().map { it.toPoint() }
                 )
             }

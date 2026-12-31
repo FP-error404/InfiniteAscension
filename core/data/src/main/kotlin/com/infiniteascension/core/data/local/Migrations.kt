@@ -16,3 +16,14 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
         )
     }
 }
+
+/** Additive only: version 3 adds one position row per interior. */
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `interior_player_positions` (" +
+                "`roomType` TEXT NOT NULL, `worldX` REAL NOT NULL, `worldY` REAL NOT NULL, " +
+                "`facing` TEXT NOT NULL, PRIMARY KEY(`roomType`))"
+        )
+    }
+}

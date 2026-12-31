@@ -9,9 +9,11 @@ import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
+import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
 import com.infiniteascension.core.domain.base.RoomStatus
+import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.player.PlayerBaseState
 import com.infiniteascension.core.domain.player.WorldPosition
@@ -74,7 +76,7 @@ class MigrationTest {
 
         val wallet = RoomResourceRepository(db).observeWallet().first()
         assertEquals(12_500L, wallet.balanceOf(ResourceType.GOLD))
-        assertEquals(2, db.openHelper.readableDatabase.version)
+        assertEquals(3, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -85,6 +87,24 @@ class MigrationTest {
         assertNull(players.load())
         players.save(PlayerBaseState(WorldPosition(5f, 6f)))
         assertEquals(WorldPosition(5f, 6f), players.load()?.position)
+    }
+
+    @Test
+    fun upgradingFromVersionTwoKeepsTheBasePositionAndAddsRoomPositions() = runBlocking {
+        // Turn the version 1 database into the version 2 shape that app 0.5.0 shipped.
+        val raw = app.openOrCreateDatabase(GameDatabase.DATABASE_NAME, Context.MODE_PRIVATE, null)
+        VERSION_2_ADDITIONS.forEach(raw::execSQL)
+        raw.version = 2
+        raw.close()
+
+        val db = GameDatabase.create(app).also { database = it }
+        assertEquals(WorldPosition(321f, 222f), RoomPlayerBaseRepository(db).load()?.position)
+        val rooms = RoomInteriorPositionRepository(db)
+        assertNull(rooms.load(RoomType.LOBBY))
+        rooms.save(RoomType.LOBBY, PlayerBaseState(WorldPosition(5f, 6f)))
+        assertEquals(WorldPosition(5f, 6f), rooms.load(RoomType.LOBBY)?.position)
+        assertEquals("Astra", RoomHeroRepository(db).findById(HeroId("hero-1"))?.identity?.name)
+        assertEquals(3, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -99,6 +119,11 @@ class MigrationTest {
     }
 
     private companion object {
+        val VERSION_2_ADDITIONS = listOf(
+            "CREATE TABLE IF NOT EXISTS `player_base_state` (`id` TEXT NOT NULL, `worldX` REAL NOT NULL, `worldY` REAL NOT NULL, `facing` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            "INSERT INTO player_base_state VALUES ('player', 321.0, 222.0, 'LEFT')"
+        )
+
         val VERSION_1_SCHEMA = listOf(
             "CREATE TABLE IF NOT EXISTS `heroes` (`id` TEXT NOT NULL, `templateId` TEXT NOT NULL, `name` TEXT NOT NULL, `rarity` TEXT NOT NULL, `classType` TEXT NOT NULL, `level` INTEGER NOT NULL, `experience` INTEGER NOT NULL, `advancementRank` INTEGER NOT NULL, `currentHp` INTEGER NOT NULL, `maxHp` INTEGER NOT NULL, `fatigue` INTEGER NOT NULL, `stress` INTEGER NOT NULL, `loyalty` INTEGER NOT NULL, `criticalDeadline` TEXT, `lifeState` TEXT NOT NULL, `activityState` TEXT NOT NULL, PRIMARY KEY(`id`))",
             "CREATE INDEX IF NOT EXISTS `index_heroes_lifeState` ON `heroes` (`lifeState`)",

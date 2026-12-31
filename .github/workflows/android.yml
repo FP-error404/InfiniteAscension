@@ -67,6 +67,24 @@ jobs:
       - name: Build release APK (unsigned)
         run: ./gradlew :app:assembleRelease
 
+      # Room writes the schema while KSP runs; a cached task would skip the file.
+      - name: Export Room schema
+        run: |
+          ./gradlew :core:data:kspDebugKotlin --rerun --no-build-cache
+          test -f core/data/schemas/com.infiniteascension.core.data.local.GameDatabase/3.json
+
+      - name: Android lint (report only)
+        continue-on-error: true
+        run: ./gradlew :app:lintDebug
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: infinite-ascension-lint
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

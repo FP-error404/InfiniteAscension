@@ -1,7 +1,8 @@
 # Infinite Ascension
 
 Native Android 2D base-management, gacha RPG and dungeon-survival game.
-Current milestone: [Playable Base World v1.0](docs/PLAYABLE_BASE_WORLD_V1.md) (app version 0.5.0).
+Current milestone: [Interior Gameplay v1.1](docs/INTERIOR_GAMEPLAY_V1_1.md) (app version 0.6.0),
+built on [Playable Base World v1.0](docs/PLAYABLE_BASE_WORLD_V1.md).
 
 - Package: `com.infiniteascension.game`
 - Kotlin, Jetpack Compose for HUD and screens, Android `Canvas` for the world and interiors
@@ -51,7 +52,9 @@ domain object.
 
 ## Controls
 
-- **Joystick (bottom left):** walk in eight directions. Release to stop.
+- **Joystick (bottom left):** walk in eight directions, outside and in every room. Release to stop.
+- **INTERACT (inside a room):** appears only next to an object; tapping that object also works.
+- **ROSTER (inside a room):** opens or closes the Hero list. The player cannot walk while a panel is open.
 - **Tap a building:** enter it when it is open, otherwise see why it is closed.
 - **Tap a Hero:** open that Hero's details.
 - A second finger can tap buildings and buttons while the first one is walking.
@@ -97,19 +100,21 @@ so it stays findable.
 
 `UPGRADING` rooms stay open because the domain lets them keep occupants.
 
-| Interior | Shows |
+| Interior | Objects and what they show |
 | --- | --- |
-| Lobby | the whole roster and Hero details; available Heroes in the hall |
-| Training | Heroes currently `TRAINING` |
-| Synthesis | the synthesis table; no crafting yet |
-| Blacksmith | the forge and empty, inactive equipment slots |
-| Recreation | Heroes currently `RESTING` |
-| Summoning | the summoning circle and the real Summon Ticket balance; no gacha yet |
+| Lobby | reception desk (room and roster facts), roster board (Hero list) |
+| Training | two dummies (room facts), sparring ring (Heroes `TRAINING`) |
+| Synthesis | altar (room facts), material table (Material and Essence balances) |
+| Blacksmith | forge (room facts), workbench (empty equipment slots) |
+| Recreation | beds (Heroes `RESTING`), lounge (room facts) |
+| Summoning | circle (room facts, tickets), altar (entry point for future summoning) |
 
-The world view stays alive underneath an interior, so leaving returns to the same place.
+No interaction changes a Hero, a room or a resource. The world view stays alive underneath an
+interior, so leaving returns to the same place. Each room remembers its own player position.
 
-A fresh install has only the Lobby `ACTIVE` (the other five are `LOCKED`). No unlock rule or
-cost exists yet, so the other interiors cannot be reached in normal play in this milestone.
+A fresh install has only the Lobby `ACTIVE`. No unlock rule or cost exists yet. **Debug builds
+only:** open MASTER and tap `DEV: OPEN ALL ROOMS` to test the other five rooms. The switch is
+held in memory and writes nothing to the database.
 
 ## Assets
 
@@ -121,6 +126,7 @@ sizes, anchors, placement and collision.
 | `characters/mc.png` | player sheet, 24×32 frames, rows down/left/right/up, 4 idle + 6 walk columns |
 | `characters/hero_idle.png` | Hero idle animation |
 | `interiors/*.png` | six 800×450 room backgrounds with their furniture |
+| `interiors/*_front.png` | furniture cut-outs drawn over characters standing behind them |
 | `ui/joystick_base.png`, `ui/joystick_knob.png` | virtual joystick |
 | `terrain/`, `buildings/`, `decorations/`, `fx/` | the approved Base World v1.0 art |
 
@@ -129,14 +135,21 @@ The new art is generated deterministically (Python 3 with Pillow):
 ```
 python3 tools/art/generate_mc.py
 python3 tools/art/generate_interiors.py
+python3 tools/art/generate_interior_layout.py   # run after the backgrounds
 ```
+
+Room collision, hotspots and cut-outs are defined in `generate_interior_layout.py` and written to
+the manifest, so edit them there.
 
 ## Database migration
 
-Schema version 2 adds one table, `player_base_state`, through `MIGRATION_1_2`. The migration
-only creates that table; existing Heroes, rooms, resources and triggers are untouched. There is
-no destructive fallback. `MigrationTest` builds a version 1 database, upgrades it with the
-production factory and checks that the data is still there.
+| Version | Migration | Adds |
+| --- | --- | --- |
+| 2 | `MIGRATION_1_2` | `player_base_state` |
+| 3 | `MIGRATION_2_3` | `interior_player_positions`, one row per room |
 
-Room writes the schema JSON to `core/data/schemas/` during a build. Commit it after the first
-successful build.
+Both only create a table. There is no destructive fallback. `MigrationTest` upgrades a version 1
+and a version 2 database with the production factory and checks that the data is still there.
+
+Room writes the schema JSON to `core/data/schemas/` during a build (CI uploads it). Commit it
+after the first successful build.

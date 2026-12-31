@@ -54,7 +54,7 @@ class InteriorContentTest {
     }
 
     @Test
-    fun heroSpotsDoNotOverlapAndStayClearOfTheSidePanel() {
+    fun heroSpotsDoNotOverlapEachOtherOrTheDoor() {
         manifest.interiors.forEach { (type, interior) ->
             val spots = interior.heroSlots
             spots.forEachIndexed { i, a ->

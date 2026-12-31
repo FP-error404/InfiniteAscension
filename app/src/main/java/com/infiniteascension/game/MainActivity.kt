@@ -1,5 +1,6 @@
 package com.infiniteascension.game
 
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -32,7 +33,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.infiniteascension.core.application.repository.BaseRepository
 import com.infiniteascension.core.application.repository.ResourceRepository
-import com.infiniteascension.core.domain.resource.ResourceType
+import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.interior.RoomInteriorScreen
 import com.infiniteascension.game.ui.Accent
@@ -54,7 +55,9 @@ class MainActivity : ComponentActivity() {
     }
     private val worldViewModel: BaseWorldViewModel by viewModels {
         val game = application as InfiniteAscensionApplication
-        BaseWorldViewModel.factory({ game.worldAssets }, game.playerRepository, game.playerStateSaver)
+        BaseWorldViewModel.factory(
+            { game.worldAssets }, game.playerRepository, game.playerStateSaver, game.interiorPositions
+        )
     }
 
     private fun applyImmersiveFullscreen() {
@@ -82,7 +85,8 @@ class MainActivity : ComponentActivity() {
                     resourceRepository = game.resourceRepository,
                     baseRepository = game.baseRepository,
                     heroModel = heroViewModel,
-                    worldModel = worldViewModel
+                    worldModel = worldViewModel,
+                    debugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
                 )
             }
         }
@@ -124,7 +128,8 @@ private fun InfiniteAscensionApp(
     resourceRepository: ResourceRepository,
     baseRepository: BaseRepository,
     heroModel: HeroManagementViewModel,
-    worldModel: BaseWorldViewModel
+    worldModel: BaseWorldViewModel,
+    debugBuild: Boolean
 ) {
     val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
     val rooms by baseRepository.observeRooms().collectAsState(initial = emptyList())
@@ -133,6 +138,11 @@ private fun InfiniteAscensionApp(
     val world by worldModel.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf("BASE") }
     var masterOpen by rememberSaveable { mutableStateOf(false) }
+    var devOpenRooms by rememberSaveable { mutableStateOf(false) }
+    // Debug builds only, in memory only: lets locked rooms be tested. Nothing is stored.
+    val gateRooms = remember(rooms, devOpenRooms) {
+        if (debugBuild && devOpenRooms) rooms.map { it.copy(status = RoomStatus.ACTIVE) } else rooms
+    }
     val regions = remember { HudRegions() }
     val selected = world.navigation.inspected
     val interior = world.navigation.interior
@@ -153,7 +163,7 @@ private fun InfiniteAscensionApp(
                 update = { view ->
                     view.onBuildingTapped = { type ->
                         masterOpen = false
-                        worldModel.tapBuilding(type, rooms)
+                        worldModel.tapBuilding(type, gateRooms)
                     }
                     view.onHeroTapped = {
                         closePanels()
@@ -162,7 +172,7 @@ private fun InfiniteAscensionApp(
                     }
                     view.session = world.session
                     view.setActive(tab == "BASE" && interior == null)
-                    view.update(rooms.associate { it.type to it.status }, selected, actors)
+                    view.update(gateRooms.associate { it.type to it.status }, selected, actors)
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -181,14 +191,15 @@ private fun InfiniteAscensionApp(
                 room = rooms.firstOrNull { it.type == interior },
                 heroes = heroes,
                 detail = heroDetails,
-                summonTickets = wallet.balanceOf(ResourceType.SUMMON_TICKET),
+                wallet = wallet,
+                session = world.interiorSession,
                 onSelectHero = heroModel::select,
                 onBack = worldModel::back
             )
         } else {
             BaseHud(
                 wallet = wallet,
-                rooms = rooms,
+                rooms = gateRooms,
                 selected = selected,
                 // Open the panel on the side away from the tapped building.
                 panelOnLeft = assets != null && assets.manifest.buildings.any {
@@ -203,7 +214,9 @@ private fun InfiniteAscensionApp(
                 onClosePanels = closePanels,
                 heroes = heroes,
                 regions = regions,
-                onNavigate = { closePanels(); tab = it }
+                onNavigate = { closePanels(); tab = it },
+                devRoomsOpen = if (debugBuild) devOpenRooms else null,
+                onToggleDevRooms = { devOpenRooms = !devOpenRooms }
             )
         }
 

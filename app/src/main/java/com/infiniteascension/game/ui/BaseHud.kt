@@ -62,7 +62,9 @@ fun BaseHud(
     regions: HudRegions,
     onNavigate: (String) -> Unit,
     onToggleMaster: () -> Unit,
-    onClosePanels: () -> Unit
+    onClosePanels: () -> Unit,
+    devRoomsOpen: Boolean? = null,
+    onToggleDevRooms: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -111,6 +113,12 @@ fun BaseHud(
         } else if (masterOpen) {
             InfoPanel(Modifier.align(Alignment.CenterEnd).hudRegion(regions, "overview")) {
                 MasterOverview(heroes)
+                if (devRoomsOpen != null) {
+                    HudButton(
+                        if (devRoomsOpen) "DEV: ALL ROOMS OPEN" else "DEV: OPEN ALL ROOMS",
+                        devRoomsOpen, Modifier, onToggleDevRooms
+                    )
+                }
                 HudButton("CLOSE", false, Modifier, onClosePanels)
             }
         }

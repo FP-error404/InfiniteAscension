@@ -3,12 +3,14 @@ package com.infiniteascension.game
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.util.Log
+import com.infiniteascension.core.application.player.InteriorPositionStore
 import com.infiniteascension.core.application.player.PlayerStateSaver
 import com.infiniteascension.core.application.usecase.SeedDevelopmentHeroUseCase
 import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
+import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
 import com.infiniteascension.core.domain.base.Room
@@ -35,6 +37,13 @@ class InfiniteAscensionApplication : Application() {
     /** Lives as long as the process, so a save requested while leaving still completes. */
     val playerStateSaver: PlayerStateSaver by lazy {
         PlayerStateSaver(playerRepository, scope) { Log.e("PlayerState", "Position not saved", it) }
+    }
+
+    /** Also process-wide, for the same reason. One position per room. */
+    val interiorPositions: InteriorPositionStore by lazy {
+        InteriorPositionStore(RoomInteriorPositionRepository(database), scope) {
+            Log.e("PlayerState", "Interior position not saved or read", it)
+        }
     }
 
     override fun onCreate() {
