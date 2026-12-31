@@ -63,8 +63,16 @@ class GameDatabaseTest {
     }
 
     @Test
-    fun databaseCreatesVersionTwoSchema() {
-        assertEquals(2, database.openHelper.readableDatabase.version)
+    fun databaseCreatesVersionThreeSchema() {
+        val sqlite = database.openHelper.readableDatabase
+        assertEquals(3, sqlite.version)
+
+        sqlite.query(
+            "SELECT 1 FROM sqlite_master " +
+                "WHERE type = 'table' AND name = 'interior_player_positions'"
+        ).use { cursor ->
+            assertTrue("Interior position table must exist in schema v3", cursor.moveToFirst())
+        }
     }
 
     @Test
