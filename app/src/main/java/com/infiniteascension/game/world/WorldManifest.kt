@@ -2,6 +2,7 @@ package com.infiniteascension.game.world
 
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.player.FacingDirection
+import com.infiniteascension.game.battle.BattleDef
 import com.infiniteascension.game.interior.HotspotKind
 import org.json.JSONArray
 import org.json.JSONObject
@@ -103,7 +104,8 @@ data class WorldManifest(
     val playerBody: BodyDef,
     val playerSprite: PlayerSpriteDef,
     val propCollision: List<PropCollision>,
-    val interiors: Map<RoomType, InteriorDef>
+    val interiors: Map<RoomType, InteriorDef>,
+    val battle: BattleDef
 ) {
     /** Sprite for a static placement: a named atlas frame, or the whole image. */
     fun sprite(asset: String, frame: String? = null): Sprite {
@@ -163,7 +165,8 @@ data class WorldManifest(
                 propCollision = root.getJSONArray("propCollision").objects().map {
                     PropCollision(it.getString("asset"), it.getString("frame"), it.getJSONArray("box").toBox())
                 },
-                interiors = parseInteriors(root.getJSONObject("interiors"))
+                interiors = parseInteriors(root.getJSONObject("interiors")),
+                battle = BattleDef.parse(root.getJSONObject("battle"))
             )
         }
 

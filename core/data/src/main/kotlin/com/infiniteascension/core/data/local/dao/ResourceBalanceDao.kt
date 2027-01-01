@@ -18,6 +18,9 @@ interface ResourceBalanceDao {
     @Query("SELECT * FROM resource_balances ORDER BY resourceType ASC")
     fun observeAll(): Flow<List<ResourceBalanceEntity>>
 
+    @Query("SELECT * FROM resource_balances")
+    suspend fun all(): List<ResourceBalanceEntity>
+
     @Query("SELECT COUNT(*) FROM resource_balances")
     suspend fun count(): Int
 }

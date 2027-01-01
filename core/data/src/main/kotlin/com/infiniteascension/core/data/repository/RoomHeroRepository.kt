@@ -9,6 +9,7 @@ import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.local.dao.HeroWithDetails
 import com.infiniteascension.core.data.local.entity.HeroEntity
 import com.infiniteascension.core.data.local.entity.HeroSkillEntity
+import com.infiniteascension.core.data.local.entity.HeroStatsEntity
 import com.infiniteascension.core.data.local.entity.HeroTraitEntity
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.hero.HeroActivityState
@@ -18,6 +19,7 @@ import com.infiniteascension.core.domain.hero.HeroIdentity
 import com.infiniteascension.core.domain.hero.HeroLifeState
 import com.infiniteascension.core.domain.hero.HeroProgression
 import com.infiniteascension.core.domain.hero.HeroRarity
+import com.infiniteascension.core.domain.hero.HeroStats
 import com.infiniteascension.core.domain.hero.PersonalityTrait
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -42,6 +44,9 @@ class RoomHeroRepository(
             }
             if (traits.isNotEmpty()) dao.insertTraits(traits)
             if (skills.isNotEmpty()) dao.insertSkills(skills)
+            dao.upsertStats(
+                HeroStatsEntity(hero.id.value, hero.stats.attack, hero.stats.defense, hero.stats.speed)
+            )
         }
     }
 
@@ -77,13 +82,14 @@ private fun Hero.toEntity() = HeroEntity(
 
 private fun HeroWithDetails.toDomain(): Hero {
     val entity = hero
+    val classType = enumValueOf<HeroClassType>(entity.classType)
     return Hero(
         identity = HeroIdentity(
             id = HeroId(entity.id),
             templateId = HeroTemplateId(entity.templateId),
             name = entity.name,
             rarity = enumValueOf<HeroRarity>(entity.rarity),
-            classType = enumValueOf<HeroClassType>(entity.classType),
+            classType = classType,
             personalityTraits = traits.map { enumValueOf<PersonalityTrait>(it.trait) }.toSet()
         ),
         progression = HeroProgression(
@@ -101,6 +107,8 @@ private fun HeroWithDetails.toDomain(): Hero {
             criticalDeadline = entity.criticalDeadline?.let(Instant::parse)
         ),
         lifeState = enumValueOf<HeroLifeState>(entity.lifeState),
-        activityState = enumValueOf<HeroActivityState>(entity.activityState)
+        activityState = enumValueOf<HeroActivityState>(entity.activityState),
+        stats = stats?.let { HeroStats(it.attack, it.defense, it.speed) }
+            ?: HeroStats.baseline(classType, entity.level)
     )
 }

@@ -8,13 +8,18 @@ import com.infiniteascension.core.common.HeroId
 import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
+import com.infiniteascension.core.data.repository.RoomExpeditionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
 import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
+import com.infiniteascension.core.data.repository.RoomInventoryRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
+import com.infiniteascension.core.data.repository.RoomProgressRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.HeroActivityState
+import com.infiniteascension.core.domain.hero.HeroClassType
+import com.infiniteascension.core.domain.hero.HeroStats
 import com.infiniteascension.core.domain.player.PlayerBaseState
 import com.infiniteascension.core.domain.player.WorldPosition
 import com.infiniteascension.core.domain.resource.ResourceType
@@ -76,7 +81,7 @@ class MigrationTest {
 
         val wallet = RoomResourceRepository(db).observeWallet().first()
         assertEquals(12_500L, wallet.balanceOf(ResourceType.GOLD))
-        assertEquals(3, db.openHelper.readableDatabase.version)
+        assertEquals(4, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -104,7 +109,23 @@ class MigrationTest {
         rooms.save(RoomType.LOBBY, PlayerBaseState(WorldPosition(5f, 6f)))
         assertEquals(WorldPosition(5f, 6f), rooms.load(RoomType.LOBBY)?.position)
         assertEquals("Astra", RoomHeroRepository(db).findById(HeroId("hero-1"))?.identity?.name)
-        assertEquals(3, db.openHelper.readableDatabase.version)
+        assertEquals(4, db.openHelper.readableDatabase.version)
+    }
+
+    @Test
+    fun upgradingToVersionFourGivesOldHeroesAttributesAndEmptyProgress() = runBlocking {
+        val db = GameDatabase.create(app).also { database = it }
+
+        val heroes = RoomHeroRepository(db)
+        val hero = requireNotNull(heroes.findById(HeroId("hero-1")))
+        assertEquals(HeroStats.baseline(HeroClassType.MAGE, 3), hero.stats)
+        assertTrue(RoomProgressRepository(db).floorRecords().isEmpty())
+        assertTrue(RoomProgressRepository(db).recoveries().isEmpty())
+        assertTrue(RoomInventoryRepository(db).all().isEmpty())
+        assertNull(RoomExpeditionRepository(db).findOpen())
+
+        heroes.save(hero)
+        assertEquals(hero, heroes.findById(HeroId("hero-1")))
     }
 
     @Test

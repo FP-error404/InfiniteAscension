@@ -34,14 +34,20 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.infiniteascension.core.application.repository.BaseRepository
 import com.infiniteascension.core.application.repository.ResourceRepository
 import com.infiniteascension.core.domain.base.RoomStatus
+import com.infiniteascension.core.domain.hero.HeroActivityState
+import com.infiniteascension.core.domain.progression.ProgressSnapshot
 import com.infiniteascension.core.domain.resource.ResourceWallet
+import com.infiniteascension.game.expedition.ExpeditionFlow
+import com.infiniteascension.game.expedition.ExpeditionStep
+import com.infiniteascension.game.expedition.ExpeditionViewModel
 import com.infiniteascension.game.interior.RoomInteriorScreen
 import com.infiniteascension.game.ui.Accent
 import com.infiniteascension.game.ui.Background
 import com.infiniteascension.game.ui.BaseHud
 import com.infiniteascension.game.ui.BaseWorldViewModel
+import com.infiniteascension.game.ui.HeroActions
+import com.infiniteascension.game.ui.HeroBook
 import com.infiniteascension.game.ui.HeroManagementViewModel
-import com.infiniteascension.game.ui.HeroScreen
 import com.infiniteascension.game.ui.NavigationRail
 import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PrimaryText
@@ -51,7 +57,10 @@ import com.infiniteascension.game.world.placeHeroes
 
 class MainActivity : ComponentActivity() {
     private val heroViewModel: HeroManagementViewModel by viewModels {
-        HeroManagementViewModel.factory((application as InfiniteAscensionApplication).heroRepository)
+        HeroManagementViewModel.factory(application as InfiniteAscensionApplication)
+    }
+    private val expeditionViewModel: ExpeditionViewModel by viewModels {
+        ExpeditionViewModel.factory(application as InfiniteAscensionApplication)
     }
     private val worldViewModel: BaseWorldViewModel by viewModels {
         val game = application as InfiniteAscensionApplication
@@ -86,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     baseRepository = game.baseRepository,
                     heroModel = heroViewModel,
                     worldModel = worldViewModel,
+                    expeditionModel = expeditionViewModel,
                     debugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
                 )
             }
@@ -129,12 +139,21 @@ private fun InfiniteAscensionApp(
     baseRepository: BaseRepository,
     heroModel: HeroManagementViewModel,
     worldModel: BaseWorldViewModel,
+    expeditionModel: ExpeditionViewModel,
     debugBuild: Boolean
 ) {
     val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
     val rooms by baseRepository.observeRooms().collectAsState(initial = emptyList())
     val heroes by heroModel.roster.collectAsState()
     val heroDetails by heroModel.selected.collectAsState()
+    val selectedHeroId by heroModel.selectedId.collectAsState()
+    val gear by heroModel.gear.collectAsState()
+    val floorRecords by expeditionModel.floorRecords.collectAsState()
+    val expedition by expeditionModel.state.collectAsState()
+    val covered = expedition.step != ExpeditionStep.CLOSED
+    val heroActions = remember(heroModel) {
+        HeroActions(heroModel::equip, heroModel::unequip, heroModel::rest, heroModel::resolveRecoveries)
+    }
     val world by worldModel.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf("BASE") }
     var masterOpen by rememberSaveable { mutableStateOf(false) }
@@ -193,6 +212,10 @@ private fun InfiniteAscensionApp(
                 detail = heroDetails,
                 wallet = wallet,
                 session = world.interiorSession,
+                gear = gear,
+                actions = heroActions,
+                covered = covered,
+                onOpenExpeditions = expeditionModel::open,
                 onSelectHero = heroModel::select,
                 onBack = worldModel::back
             )
@@ -214,24 +237,50 @@ private fun InfiniteAscensionApp(
                 onClosePanels = closePanels,
                 heroes = heroes,
                 regions = regions,
-                onNavigate = { closePanels(); tab = it },
+                onNavigate = { closePanels(); heroModel.clearSelection(); tab = it },
+                assets = assets,
+                progress = ProgressSnapshot(floorRecords.map { it.floorNumber }.toSet()),
+                activeExpeditions =
+                    if (heroes.orEmpty().any { it.activityState == HeroActivityState.EXPEDITION }) 1 else 0,
                 devRoomsOpen = if (debugBuild) devOpenRooms else null,
                 onToggleDevRooms = { devOpenRooms = !devOpenRooms }
             )
         }
 
-        BackHandler(enabled = tab != "BASE") { tab = "BASE" }
+        BackHandler(enabled = tab != "BASE") {
+            if (tab == "HERO" && selectedHeroId != null) heroModel.clearSelection() else tab = "BASE"
+        }
         if (tab != "BASE") {
             // Opaque overlay: the world view stays alive so its camera is preserved.
             Surface(modifier = Modifier.fillMaxSize(), color = Background) {
                 Box(Modifier.fillMaxSize().padding(8.dp)) {
-                    NavigationRail(tab, { tab = it }, Modifier.align(Alignment.CenterStart).width(56.dp))
+                    NavigationRail(
+                        tab, { heroModel.clearSelection(); tab = it },
+                        Modifier.align(Alignment.CenterStart).width(56.dp)
+                    )
                     Box(Modifier.fillMaxSize().padding(start = 64.dp)) {
-                        if (tab == "HERO") HeroScreen(heroes, heroDetails, heroModel::select)
-                        else Text("$tab is not available yet.", color = PrimaryText, modifier = Modifier.align(Alignment.Center))
+                        if (tab == "HERO" && assets != null) {
+                            HeroBook(
+                                assets, heroes, selectedHeroId, heroDetails, gear, heroActions,
+                                onSelect = heroModel::select,
+                                onCloseDetail = heroModel::clearSelection,
+                                onClose = { tab = "BASE" }
+                            )
+                        } else {
+                            Text(
+                                if (tab == "DUNGEON") "Expeditions start at the reception desk inside the Lobby."
+                                else "$tab is not available yet.",
+                                color = PrimaryText, modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        // Composed last: it covers the room and takes Back while open.
+        if (assets != null && covered) {
+            ExpeditionFlow(assets, expeditionModel, heroes, gear, heroActions)
         }
     }
 }

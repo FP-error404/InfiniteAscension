@@ -35,6 +35,8 @@ class RoomBaseRepository(
     override fun observeRooms(): Flow<List<Room>> =
         dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
+    override suspend fun all(): List<Room> = dao.all().map { it.toDomain() }
+
     override suspend fun count(): Int = dao.count()
 }
 

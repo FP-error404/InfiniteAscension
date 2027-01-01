@@ -1,7 +1,11 @@
 package com.infiniteascension.game.interior
 
+import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +43,10 @@ import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.ui.Accent
+import com.infiniteascension.game.ui.HeroActions
+import com.infiniteascension.game.ui.HeroBook
+import com.infiniteascension.game.ui.HeroGear
+import com.infiniteascension.game.ui.Muted
 import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PanelRaised
 import com.infiniteascension.game.ui.PrimaryText
@@ -61,9 +70,11 @@ private val UiSaver = listSaver<InteriorUiState, String>(
 /**
  * The inside of one building. The room fills the screen; the HUD is a Back button, a Roster
  * button and, only when something is in reach, an Interact button. Panels are overlays that
- * do not exist while closed.
+ * do not exist while closed. The reception desk leaves the room for the mission screens,
+ * and the roster and Hero details are full screens.
  *
  * [heroes] is null while loading. [detail] is the Hero currently selected for details.
+ * [covered] is true while another screen is on top, which stops walking and Back handling.
  */
 @Composable
 fun RoomInteriorScreen(
@@ -74,6 +85,10 @@ fun RoomInteriorScreen(
     detail: Hero?,
     wallet: ResourceWallet,
     session: PlayerSession?,
+    gear: HeroGear,
+    actions: HeroActions,
+    covered: Boolean,
+    onOpenExpeditions: () -> Unit,
     onSelectHero: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -88,7 +103,11 @@ fun RoomInteriorScreen(
         onSelectHero(it)
     }
 
-    BackHandler {
+    val interact: (HotspotKind?) -> Unit = { kind ->
+        if (kind == HotspotKind.RECEPTION && !ui.modal) onOpenExpeditions() else ui = ui.interact(kind)
+    }
+
+    BackHandler(enabled = !covered) {
         val previous = ui.back()
         if (previous == null) {
             onBack()
@@ -103,8 +122,11 @@ fun RoomInteriorScreen(
             update = { view ->
                 view.onHeroTapped = openHero
                 view.onTargetChanged = { target = it }
-                view.onInteract = { ui = ui.interact(target?.kind) }
-                view.show(type, actors, session, ui.modal)
+                view.onInteract = { interact(target?.kind) }
+                view.show(type, actors, session, ui.modal || covered)
+                // A full screen on top: do not keep animating a room nobody can see.
+                val hidden = covered || ui.rosterOpen || ui.heroId != null
+                view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -141,31 +163,30 @@ fun RoomInteriorScreen(
                         label = "INTERACT",
                         modifier = Modifier.widthIn(min = 112.dp),
                         height = 56,
-                        onClick = { ui = ui.interact(inReach.kind) }
+                        onClick = { interact(inReach.kind) }
                     )
                 }
             }
 
-            if (ui.modal) {
-                // Dialogs open away from the player; the roster stays by its button.
-                val left = ui.dialog != null && session != null && session.x > assets.manifest.center.x
+            val dialog = ui.dialog
+            if (dialog != null && ui.heroId == null && !ui.rosterOpen) {
+                // Dialogs open away from the player.
+                val left = session != null && session.x > assets.manifest.center.x
                 val place = Modifier
                     .align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(top = 52.dp)
                     .width(panelWidth)
                     .hudRegion(regions, "panel")
-                val dialog = ui.dialog
-                val heroId = ui.heroId
-                when {
-                    heroId != null -> HeroPanel(heroId, detail, place, onBack = { ui = ui.copy(heroId = null) }) {
-                        ui = ui.close()
-                    }
-                    dialog != null -> InteractionPanel(dialog, room, heroes, wallet, place, openHero) {
-                        ui = ui.close()
-                    }
-                    else -> RosterPanel(heroes, place, openHero) { ui = ui.close() }
-                }
+                InteractionPanel(dialog, room, heroes, wallet, gear, place, openHero) { ui = ui.close() }
             }
+        }
+        if (ui.rosterOpen || ui.heroId != null) {
+            HeroBook(
+                assets, heroes, ui.heroId, detail, gear, actions,
+                onSelect = openHero,
+                onCloseDetail = { ui = ui.back() ?: ui.close() },
+                onClose = { ui = ui.close() }
+            )
         }
     }
 }
@@ -192,22 +213,42 @@ private fun TitleBar(type: RoomType, room: Room?, onBack: () -> Unit, modifier: 
     }
 }
 
-/** A button large enough for a thumb. */
+/** A button large enough for a thumb. It shrinks while pressed; a disabled one is dimmed. */
 @Composable
 internal fun GameButton(
     label: String,
     modifier: Modifier,
     height: Int = 44,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Surface(
-        modifier = modifier.heightIn(min = height.dp).clickable(onClick = onClick),
-        color = PanelRaised.copy(alpha = 0.94f),
+        modifier = modifier
+            .heightIn(min = height.dp)
+            .graphicsLayer {
+                val scale = if (pressed) 0.94f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick
+            ),
+        color = if (pressed) Color(0xFF39304F) else PanelRaised.copy(alpha = if (enabled) 0.94f else 0.5f),
         contentColor = Color.White,
         shape = RoundedCornerShape(8.dp)
     ) {
         Box(Modifier.heightIn(min = height.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(label, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                label,
+                color = if (enabled) Accent else Muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

@@ -5,21 +5,23 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.infiniteascension.core.application.player.InteriorPositionStore
 import com.infiniteascension.core.application.player.PlayerStateSaver
+import com.infiniteascension.core.application.usecase.RecoverHeroesUseCase
+import com.infiniteascension.core.application.usecase.SeedBaseRoomsUseCase
 import com.infiniteascension.core.application.usecase.SeedDevelopmentHeroUseCase
-import com.infiniteascension.core.common.RoomId
+import com.infiniteascension.core.application.usecase.SyncFacilityUnlocksUseCase
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
+import com.infiniteascension.core.data.repository.RoomExpeditionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
 import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
+import com.infiniteascension.core.data.repository.RoomInventoryRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
+import com.infiniteascension.core.data.repository.RoomProgressRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
-import com.infiniteascension.core.domain.base.Room
-import com.infiniteascension.core.domain.base.RoomStatus
-import com.infiniteascension.core.domain.base.RoomType
+import com.infiniteascension.core.data.repository.RoomTransactionRunner
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.world.WorldAssets
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +34,16 @@ class InfiniteAscensionApplication : Application() {
     val resourceRepository: RoomResourceRepository by lazy { RoomResourceRepository(database) }
     val worldAssets: WorldAssets by lazy { WorldAssets.load(assets) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val transaction: RoomTransactionRunner by lazy { RoomTransactionRunner(database) }
+    val expeditionRepository: RoomExpeditionRepository by lazy { RoomExpeditionRepository(database) }
+    val progressRepository: RoomProgressRepository by lazy { RoomProgressRepository(database) }
+    val inventoryRepository: RoomInventoryRepository by lazy { RoomInventoryRepository(database) }
+    val facilityUnlocks: SyncFacilityUnlocksUseCase by lazy {
+        SyncFacilityUnlocksUseCase(transaction, baseRepository, progressRepository)
+    }
+    val recovery: RecoverHeroesUseCase by lazy {
+        RecoverHeroesUseCase(transaction, heroRepository, progressRepository, System::currentTimeMillis)
+    }
     val playerRepository: RoomPlayerBaseRepository by lazy { RoomPlayerBaseRepository(database) }
 
     /** Lives as long as the process, so a save requested while leaving still completes. */
@@ -49,33 +61,18 @@ class InfiniteAscensionApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val debug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        step { seedRooms() }
-        if (debug) {
-            step { seedDevelopmentResources() }
-            step { SeedDevelopmentHeroUseCase(heroRepository)() }
-        }
-    }
-
-    private fun step(block: suspend () -> Unit) {
+        // In order, because unlocks and recovery read what the first steps create.
         scope.launch {
-            runCatching { block() }.onFailure { Log.e("GameInit", "Initialization failed", it) }
+            step { SeedBaseRoomsUseCase(baseRepository)() }
+            if (debug) step { seedDevelopmentResources() }
+            step { SeedDevelopmentHeroUseCase(heroRepository)() }
+            step { facilityUnlocks() }
+            step { recovery.resolve() }
         }
     }
 
-    private suspend fun seedRooms() {
-        if (baseRepository.count() != 0) return
-        baseRepository.saveAll(
-            RoomType.entries.map { type ->
-                Room(
-                    id = RoomId("room-${type.name.lowercase(Locale.ROOT)}"),
-                    type = type,
-                    level = 1,
-                    capacity = 0,
-                    status = if (type == RoomType.LOBBY) RoomStatus.ACTIVE else RoomStatus.LOCKED,
-                    occupantCount = 0
-                )
-            }
-        )
+    private suspend fun step(block: suspend () -> Unit) {
+        runCatching { block() }.onFailure { Log.e("GameInit", "Initialization failed", it) }
     }
 
     /** Provisional economy values, debug builds only. */

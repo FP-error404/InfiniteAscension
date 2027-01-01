@@ -10,5 +10,8 @@ interface BaseRepository {
     suspend fun saveAll(rooms: List<Room>)
     suspend fun findById(id: RoomId): Room?
     fun observeRooms(): Flow<List<Room>>
+
+    /** A one-off read that is safe inside a transaction. */
+    suspend fun all(): List<Room>
     suspend fun count(): Int
 }

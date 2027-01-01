@@ -7,5 +7,8 @@ import kotlinx.coroutines.flow.Flow
 interface ResourceRepository {
     suspend fun save(wallet: ResourceWallet)
     fun observeWallet(): Flow<ResourceWallet>
+
+    /** A one-off read that is safe inside a transaction. */
+    suspend fun current(): ResourceWallet
     suspend fun isEmpty(): Boolean
 }

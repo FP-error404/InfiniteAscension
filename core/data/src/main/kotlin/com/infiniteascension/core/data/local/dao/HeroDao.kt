@@ -10,6 +10,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import com.infiniteascension.core.data.local.entity.HeroEntity
 import com.infiniteascension.core.data.local.entity.HeroSkillEntity
+import com.infiniteascension.core.data.local.entity.HeroStatsEntity
 import com.infiniteascension.core.data.local.entity.HeroTraitEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -18,13 +19,18 @@ data class HeroWithDetails(
     @Relation(parentColumn = "id", entityColumn = "heroId")
     val traits: List<HeroTraitEntity>,
     @Relation(parentColumn = "id", entityColumn = "heroId")
-    val skills: List<HeroSkillEntity>
+    val skills: List<HeroSkillEntity>,
+    @Relation(parentColumn = "id", entityColumn = "heroId")
+    val stats: HeroStatsEntity?
 )
 
 @Dao
 interface HeroDao {
     @Upsert
     suspend fun upsertHero(hero: HeroEntity)
+
+    @Upsert
+    suspend fun upsertStats(stats: HeroStatsEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTraits(traits: List<HeroTraitEntity>)

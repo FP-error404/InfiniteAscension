@@ -100,7 +100,8 @@ data class Hero(
     val progression: HeroProgression,
     val condition: HeroCondition,
     val lifeState: HeroLifeState = HeroLifeState.ALIVE,
-    val activityState: HeroActivityState = HeroActivityState.AVAILABLE
+    val activityState: HeroActivityState = HeroActivityState.AVAILABLE,
+    val stats: HeroStats = HeroStats.baseline(identity.classType, progression.level)
 ) {
     val id: HeroId get() = identity.id
 
@@ -190,6 +191,27 @@ data class Hero(
             lifeState = HeroLifeState.DEAD,
             activityState = HeroActivityState.NONE,
             condition = condition.copy(currentHp = 0, criticalDeadline = null)
+        )
+    }
+
+    /** A Hero that survived an expedition comes home fully rested and available. */
+    fun returnFromExpedition(): Hero {
+        require(lifeState == HeroLifeState.ALIVE) { "Only an ALIVE Hero returns unhurt" }
+        require(activityState == HeroActivityState.EXPEDITION) { "Only an expedition Hero can return" }
+        return copy(
+            activityState = HeroActivityState.AVAILABLE,
+            condition = condition.copy(currentHp = condition.maxHp)
+        )
+    }
+
+    /** Ends a finished recovery: an INJURED Hero who rested is healthy and available again. */
+    fun recover(): Hero {
+        require(lifeState == HeroLifeState.INJURED) { "Only an INJURED Hero can recover" }
+        require(activityState == HeroActivityState.RESTING) { "A Hero recovers only while resting" }
+        return copy(
+            lifeState = HeroLifeState.ALIVE,
+            activityState = HeroActivityState.AVAILABLE,
+            condition = condition.copy(currentHp = condition.maxHp)
         )
     }
 

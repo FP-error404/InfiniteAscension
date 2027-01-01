@@ -63,9 +63,9 @@ class GameDatabaseTest {
     }
 
     @Test
-    fun databaseCreatesVersionThreeSchema() {
+    fun databaseCreatesVersionFourSchema() {
         val sqlite = database.openHelper.readableDatabase
-        assertEquals(3, sqlite.version)
+        assertEquals(4, sqlite.version)
 
         sqlite.query(
             "SELECT 1 FROM sqlite_master " +

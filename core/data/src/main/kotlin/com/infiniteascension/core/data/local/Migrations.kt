@@ -27,3 +27,44 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * Additive only: version 4 adds expeditions, floor progress, recovery timers, hero attributes
+ * and equipment. Heroes saved earlier get their attributes from class and level until their
+ * next save writes a row.
+ */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        VERSION_4_SQL.forEach(db::execSQL)
+    }
+}
+
+private val VERSION_4_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `hero_stats` (`heroId` TEXT NOT NULL, `attack` INTEGER NOT NULL, " +
+        "`defense` INTEGER NOT NULL, `speed` INTEGER NOT NULL, PRIMARY KEY(`heroId`), " +
+        "FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE TABLE IF NOT EXISTS `hero_recovery` (`heroId` TEXT NOT NULL, `readyAt` INTEGER NOT NULL, " +
+        "PRIMARY KEY(`heroId`), " +
+        "FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE TABLE IF NOT EXISTS `floor_progress` (`floorId` TEXT NOT NULL, `floorNumber` INTEGER NOT NULL, " +
+        "`clears` INTEGER NOT NULL, `firstClearedAt` INTEGER NOT NULL, PRIMARY KEY(`floorId`))",
+    "CREATE TABLE IF NOT EXISTS `equipment_items` (`id` TEXT NOT NULL, `templateId` TEXT NOT NULL, " +
+        "`equippedHeroId` TEXT, `slot` TEXT NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `index_equipment_items_equippedHeroId_slot` " +
+        "ON `equipment_items` (`equippedHeroId`, `slot`)",
+    "CREATE TABLE IF NOT EXISTS `expeditions` (`id` TEXT NOT NULL, `floorId` TEXT NOT NULL, " +
+        "`status` TEXT NOT NULL, `round` INTEGER NOT NULL, `seed` INTEGER NOT NULL, " +
+        "`enemyHp` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, `acknowledged` INTEGER NOT NULL, " +
+        "`rewardExperience` INTEGER NOT NULL, `rewardGold` INTEGER NOT NULL, " +
+        "`rewardMaterial` INTEGER NOT NULL, `rewardEquipment` TEXT NOT NULL, " +
+        "`firstClear` INTEGER NOT NULL, `unlockedRooms` TEXT NOT NULL, `levelBefore` INTEGER NOT NULL, " +
+        "`experienceBefore` INTEGER NOT NULL, `levelAfter` INTEGER NOT NULL, " +
+        "`experienceAfter` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_expeditions_status` ON `expeditions` (`status`)",
+    "CREATE TABLE IF NOT EXISTS `expedition_members` (`expeditionId` TEXT NOT NULL, " +
+        "`position` INTEGER NOT NULL, `heroId` TEXT NOT NULL, `name` TEXT NOT NULL, `hp` INTEGER NOT NULL, " +
+        "`maxHp` INTEGER NOT NULL, `attack` INTEGER NOT NULL, `defense` INTEGER NOT NULL, " +
+        "`speed` INTEGER NOT NULL, `skillCooldown` INTEGER NOT NULL, " +
+        "PRIMARY KEY(`expeditionId`, `position`), " +
+        "FOREIGN KEY(`expeditionId`) REFERENCES `expeditions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+)

@@ -19,6 +19,9 @@ interface BaseRoomDao {
     @Query("SELECT * FROM base_rooms ORDER BY type ASC")
     fun observeAll(): Flow<List<BaseRoomEntity>>
 
+    @Query("SELECT * FROM base_rooms ORDER BY type ASC")
+    suspend fun all(): List<BaseRoomEntity>
+
     @Query("SELECT * FROM base_rooms WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): BaseRoomEntity?
 

@@ -31,9 +31,13 @@ import androidx.compose.ui.unit.sp
 import com.infiniteascension.core.domain.base.Room
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
+import com.infiniteascension.core.domain.progression.FacilityUnlocks
+import com.infiniteascension.core.domain.progression.ProgressSnapshot
+import com.infiniteascension.core.domain.progression.UnlockRequirement
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.world.HudRegions
+import com.infiniteascension.game.world.WorldAssets
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -63,6 +67,9 @@ fun BaseHud(
     onNavigate: (String) -> Unit,
     onToggleMaster: () -> Unit,
     onClosePanels: () -> Unit,
+    assets: WorldAssets?,
+    progress: ProgressSnapshot,
+    activeExpeditions: Int,
     devRoomsOpen: Boolean? = null,
     onToggleDevRooms: () -> Unit = {}
 ) {
@@ -91,6 +98,7 @@ fun BaseHud(
             ResourcePill("GOLD", wallet.balanceOf(ResourceType.GOLD), Color(0xFFF0C979))
             ResourcePill("CRYSTAL", wallet.balanceOf(ResourceType.CRYSTAL), Accent)
             ResourcePill("TICKET", wallet.balanceOf(ResourceType.SUMMON_TICKET), Color(0xFF85D7C1))
+            ResourcePill("MATERIAL", wallet.balanceOf(ResourceType.MATERIAL), Color(0xFFC4A0FF))
         }
         HudButton(
             "MASTER", masterOpen,
@@ -105,14 +113,14 @@ fun BaseHud(
                 Modifier.align(Alignment.CenterEnd)
             }
             InfoPanel(side.hudRegion(regions, "room")) {
-                RoomInfo(selected, rooms.firstOrNull { it.type == selected })
+                RoomInfo(selected, rooms.firstOrNull { it.type == selected }, assets, progress)
                 val capacity = rooms.firstOrNull { it.type == selected }?.capacity ?: 0
                 OverviewValue("CAPACITY", if (capacity > 0) "$capacity" else "Capacity not configured")
                 HudButton("CLOSE", false, Modifier, onClosePanels)
             }
         } else if (masterOpen) {
             InfoPanel(Modifier.align(Alignment.CenterEnd).hudRegion(regions, "overview")) {
-                MasterOverview(heroes)
+                MasterOverview(heroes, progress, activeExpeditions)
                 if (devRoomsOpen != null) {
                     HudButton(
                         if (devRoomsOpen) "DEV: ALL ROOMS OPEN" else "DEV: OPEN ALL ROOMS",
@@ -236,7 +244,7 @@ private fun InfoPanel(modifier: Modifier, content: @Composable () -> Unit) {
 
 /** Shown for a building that cannot be entered; open buildings lead to their interior. */
 @Composable
-private fun RoomInfo(type: RoomType, room: Room?) {
+private fun RoomInfo(type: RoomType, room: Room?, assets: WorldAssets?, progress: ProgressSnapshot) {
     val subtitle = when (type) {
         RoomType.LOBBY -> "Hero gathering"
         RoomType.TRAINING -> "Improve stats"
@@ -246,21 +254,37 @@ private fun RoomInfo(type: RoomType, room: Room?) {
         RoomType.SUMMONING -> "Recruit heroes"
     }
     val status = room?.status
+    val locked = status == RoomStatus.LOCKED
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (locked && assets != null) PixelIcon(assets, "lock", 14.dp)
+        Text(
+            when {
+                status == null -> "LOADING"
+                status == RoomStatus.ACTIVE && type != RoomType.LOBBY -> "UNLOCKED"
+                else -> status.name
+            },
+            color = when {
+                locked -> Health
+                status == RoomStatus.ACTIVE -> Active
+                else -> Muted
+            },
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
     Text(
-        status?.name ?: "LOADING",
-        color = if (status == RoomStatus.ACTIVE) Active else Muted,
-        fontSize = 8.sp,
-        fontWeight = FontWeight.Bold
+        FacilityUnlocks.title(type).uppercase(Locale.US),
+        color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black
     )
-    Text(type.name, color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
     Text(subtitle, color = Muted, fontSize = 9.sp)
     if (room != null) {
         Text("LEVEL %02d".format(Locale.US, room.level), color = Accent, fontSize = 9.sp)
     }
+    if (locked) UnlockProgress(type, assets, progress)
     Spacer(Modifier.height(2.dp))
     Text(
         when (status) {
-            RoomStatus.LOCKED -> "This building is locked."
+            RoomStatus.LOCKED -> "Locked facilities cannot be entered."
             RoomStatus.BUILDING -> "Construction is in progress."
             RoomStatus.DISABLED -> "This building is disabled."
             RoomStatus.ACTIVE, RoomStatus.UPGRADING -> "Tap the building again to enter."
@@ -271,8 +295,30 @@ private fun RoomInfo(type: RoomType, room: Room?) {
     )
 }
 
+/** What opens a locked facility and how far the player is. */
 @Composable
-private fun MasterOverview(heroes: List<Hero>?) {
+private fun UnlockProgress(type: RoomType, assets: WorldAssets?, progress: ProgressSnapshot) {
+    val requirement = FacilityUnlocks.rules[type] ?: return
+    val state = FacilityUnlocks.progress(requirement, progress)
+    if (assets != null && type == RoomType.TRAINING) {
+        MissionArt(assets, "training_locked", Modifier.fillMaxWidth())
+    }
+    Text("REQUIRES", color = Muted, fontSize = 7.sp)
+    Text(
+        FacilityUnlocks.describe(requirement),
+        color = PrimaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold
+    )
+    if (requirement != UnlockRequirement.Unannounced) {
+        Text("PROGRESS  ${state.current} / ${state.target}", color = Accent, fontSize = 9.sp)
+        StatBar(state.current / state.target.toFloat(), Accent, Modifier.fillMaxWidth())
+        if (!state.reachable) {
+            Text("Arrives in a later update.", color = Muted, fontSize = 8.sp)
+        }
+    }
+}
+
+@Composable
+private fun MasterOverview(heroes: List<Hero>?, progress: ProgressSnapshot, activeExpeditions: Int) {
     val summary = heroes?.let(::summarize)
     Text("MASTER", color = Muted, fontSize = 8.sp)
     Text("ASCENDANT", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
@@ -282,10 +328,15 @@ private fun MasterOverview(heroes: List<Hero>?) {
         "TRAINING" to summary?.training, "RESTING" to summary?.resting, "INJURED" to summary?.injured,
         "CRITICAL" to summary?.critical, "ON EXPEDITION" to summary?.expedition, "DEAD" to summary?.dead
     ).forEach { (label, count) -> OverviewValue(label, count?.toString() ?: "…") }
-    OverviewValue("ACTIVE EXPEDITIONS", "not available")
+    OverviewValue("ACTIVE EXPEDITIONS", "$activeExpeditions")
+    OverviewValue("FLOORS CLEARED", "${progress.clearedFloors.size}")
     OverviewValue("BASE RATING", "UNRANKED")
     Text("NEXT OBJECTIVE", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-    Text("Establish your guild base.", color = PrimaryText, fontSize = 9.sp)
+    Text(
+        if (1 in progress.clearedFloors) "Visit the Training Room you opened."
+        else "Enter the Lobby and take Floor 01 at the reception desk.",
+        color = PrimaryText, fontSize = 9.sp
+    )
     Text("PROJECT FOUNDATION  ·  GAMEPLAY SYSTEMS UNDER CONSTRUCTION", color = Muted, fontSize = 7.sp)
 }
 

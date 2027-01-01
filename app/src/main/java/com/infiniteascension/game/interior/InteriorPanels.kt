@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,41 +24,12 @@ import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.ui.Accent
-import com.infiniteascension.game.ui.HeroDetail
+import com.infiniteascension.game.ui.HeroGear
 import com.infiniteascension.game.ui.Muted
 import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PanelRaised
 import com.infiniteascension.game.ui.PrimaryText
-import com.infiniteascension.game.ui.summarize
 import java.util.Locale
-
-/** The whole roster, in every room. */
-@Composable
-internal fun RosterPanel(
-    heroes: List<Hero>?,
-    modifier: Modifier,
-    onSelectHero: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    SidePanel("Hero roster", "roster", modifier, onClose) {
-        HeroList(heroes, "No heroes in your roster yet.", onSelectHero)
-    }
-}
-
-@Composable
-internal fun HeroPanel(
-    heroId: String,
-    detail: Hero?,
-    modifier: Modifier,
-    onBack: () -> Unit,
-    onClose: () -> Unit
-) {
-    SidePanel("Hero detail", heroId, modifier, onClose) {
-        GameButton("BACK", Modifier, onClick = onBack)
-        // The selection arrives from the database a moment after the tap.
-        if (detail?.id?.value == heroId) HeroDetail(detail) else Note("Loading hero…")
-    }
-}
 
 /** What one object really knows. Systems that do not exist yet offer no controls. */
 @Composable
@@ -68,23 +38,19 @@ internal fun InteractionPanel(
     room: Room?,
     heroes: List<Hero>?,
     wallet: ResourceWallet,
+    gear: HeroGear,
     modifier: Modifier,
     onSelectHero: (String) -> Unit,
     onClose: () -> Unit
 ) {
     SidePanel(kind.title, kind.name, modifier, onClose) {
         when (kind) {
-            HotspotKind.RECEPTION -> {
-                FacilityFacts(room)
-                val summary = heroes?.let(::summarize)
-                Fact("Heroes in roster", summary?.total?.toString() ?: "…")
-                Fact("Living", summary?.living?.toString() ?: "…")
-                Fact("Available", summary?.available?.toString() ?: "…")
-            }
+            // The desk opens the mission screens instead of a panel.
+            HotspotKind.RECEPTION -> FacilityFacts(room)
             HotspotKind.ROSTER_BOARD -> HeroList(heroes, "No heroes in your roster yet.", onSelectHero)
             HotspotKind.TRAINING_DUMMY -> {
                 FacilityFacts(room)
-                Note("Practice dummies. Training sessions have no rules yet, so none can be started.")
+                Note("Practice dummies. Training drills are not designed yet, so none can be started.")
             }
             HotspotKind.TRAINING_AREA -> HeroList(
                 heroes?.let { heroesInside(RoomType.TRAINING, it) }, "No hero is training.", onSelectHero
@@ -102,8 +68,12 @@ internal fun InteractionPanel(
                 Note("Forging is not available yet.")
             }
             HotspotKind.EQUIPMENT_WORKBENCH -> {
-                repeat(4) { EmptySlot() }
-                Note("The game has no equipment yet, so there is nothing to equip.")
+                if (gear.inventory.isEmpty()) Note("You own no equipment yet.")
+                gear.inventory.forEach { item ->
+                    val wearer = heroes?.firstOrNull { it.id == item.equippedBy }?.identity?.name
+                    Fact(item.template.name, wearer ?: "in storage")
+                }
+                Note("Equipment is changed from the Hero roster. Forging is not available yet.")
             }
             HotspotKind.RESTING_AREA -> HeroList(
                 heroes?.let { heroesInside(RoomType.RECREATION, it) }, "No hero is resting.", onSelectHero
@@ -209,16 +179,4 @@ private fun Fact(label: String, value: String) {
 @Composable
 private fun Note(text: String) {
     Text(text, color = Muted, fontSize = 11.sp)
-}
-
-/** A place for future equipment. Deliberately not clickable. */
-@Composable
-private fun EmptySlot() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Color(0xFF151622),
-        shape = RoundedCornerShape(7.dp)
-    ) {
-        Text("Empty slot", Modifier.padding(10.dp), color = Muted, fontSize = 10.sp)
-    }
 }

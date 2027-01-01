@@ -1,8 +1,12 @@
 # Infinite Ascension
 
 Native Android 2D base-management, gacha RPG and dungeon-survival game.
-Current milestone: [Interior Gameplay v1.1](docs/INTERIOR_GAMEPLAY_V1_1.md) (app version 0.6.0),
-built on [Playable Base World v1.0](docs/PLAYABLE_BASE_WORLD_V1.md).
+Current milestone: [Gameplay Expansion v0.7](docs/GAMEPLAY_EXPANSION_V0_7.md) (app version 0.7.0),
+built on [Interior Gameplay v1.1](docs/INTERIOR_GAMEPLAY_V1_1.md) and
+[Playable Base World v1.0](docs/PLAYABLE_BASE_WORLD_V1.md).
+
+Gameplay loop: Lobby → reception desk → mission → preparation → Floor 01 battle → reward →
+Lobby. Winning levels the Hero and opens the Training Room.
 
 - Package: `com.infiniteascension.game`
 - Kotlin, Jetpack Compose for HUD and screens, Android `Canvas` for the world and interiors
@@ -35,7 +39,7 @@ runs the debug build, all tests and the release build.
 | Module | Contains |
 | --- | --- |
 | `core:common` | ids and shared types |
-| `core:domain` | pure Kotlin rules: Hero, Room, resources, player position, directions, collision |
+| `core:domain` | pure Kotlin rules: Hero and levelling, combat, floors, unlocks, equipment, Room, resources, player position, collision |
 | `core:application` | repository interfaces and use cases, movement controller, player session, building interaction |
 | `core:data` | Room entities, DAOs, migrations, repositories |
 | `app` | Activity, Compose HUD and interiors, native world renderer, assets |
@@ -54,7 +58,9 @@ domain object.
 
 - **Joystick (bottom left):** walk in eight directions, outside and in every room. Release to stop.
 - **INTERACT (inside a room):** appears only next to an object; tapping that object also works.
-- **ROSTER (inside a room):** opens or closes the Hero list. The player cannot walk while a panel is open.
+- **ROSTER (inside a room):** opens the full Hero roster. The player cannot walk while it is open.
+- **Reception desk → INTERACT:** mission selection. Back steps out again.
+- **In battle:** ATTACK, POWER STRIKE (every third round), GUARD, RETREAT (asks first).
 - **Tap a building:** enter it when it is open, otherwise see why it is closed.
 - **Tap a Hero:** open that Hero's details.
 - A second finger can tap buildings and buttons while the first one is walking.
@@ -94,7 +100,7 @@ so it stays findable.
 | Room status | Tap result |
 | --- | --- |
 | `ACTIVE`, `UPGRADING` | opens the interior |
-| `LOCKED` | "This building is locked." |
+| `LOCKED` | the unlock requirement and progress |
 | `BUILDING` | "Construction is in progress." |
 | `DISABLED` | "This building is disabled." |
 
@@ -102,17 +108,18 @@ so it stays findable.
 
 | Interior | Objects and what they show |
 | --- | --- |
-| Lobby | reception desk (room and roster facts), roster board (Hero list) |
+| Lobby | reception desk (expeditions), roster board (Hero roster and detail) |
 | Training | two dummies (room facts), sparring ring (Heroes `TRAINING`) |
 | Synthesis | altar (room facts), material table (Material and Essence balances) |
-| Blacksmith | forge (room facts), workbench (empty equipment slots) |
+| Blacksmith | forge (room facts), workbench (owned equipment) |
 | Recreation | beds (Heroes `RESTING`), lounge (room facts) |
 | Summoning | circle (room facts, tickets), altar (entry point for future summoning) |
 
-No interaction changes a Hero, a room or a resource. The world view stays alive underneath an
+The world view stays alive underneath an
 interior, so leaving returns to the same place. Each room remembers its own player position.
 
-A fresh install has only the Lobby `ACTIVE`. No unlock rule or cost exists yet. **Debug builds
+A fresh install has only the Lobby `ACTIVE`. The Training Room opens after Floor 01; the other
+unlock rules are listed in the milestone document. **Debug builds
 only:** open MASTER and tap `DEV: OPEN ALL ROOMS` to test the other five rooms. The switch is
 held in memory and writes nothing to the database.
 
@@ -127,6 +134,8 @@ sizes, anchors, placement and collision.
 | `characters/hero_idle.png` | Hero idle animation |
 | `interiors/*.png` | six 800×450 room backgrounds with their furniture |
 | `interiors/*_front.png` | furniture cut-outs drawn over characters standing behind them |
+| `battle/` | Floor 01 arena, Hero and monster sprite sheets, mission art |
+| `ui/icons.png` | 16×16 icon atlas |
 | `ui/joystick_base.png`, `ui/joystick_knob.png` | virtual joystick |
 | `terrain/`, `buildings/`, `decorations/`, `fx/` | the approved Base World v1.0 art |
 
@@ -136,6 +145,7 @@ The new art is generated deterministically (Python 3 with Pillow):
 python3 tools/art/generate_mc.py
 python3 tools/art/generate_interiors.py
 python3 tools/art/generate_interior_layout.py   # run after the backgrounds
+python3 tools/art/generate_battle.py            # battle art and its manifest entries
 ```
 
 Room collision, hotspots and cut-outs are defined in `generate_interior_layout.py` and written to
@@ -147,9 +157,10 @@ the manifest, so edit them there.
 | --- | --- | --- |
 | 2 | `MIGRATION_1_2` | `player_base_state` |
 | 3 | `MIGRATION_2_3` | `interior_player_positions`, one row per room |
+| 4 | `MIGRATION_3_4` | `hero_stats`, `hero_recovery`, `floor_progress`, `equipment_items`, `expeditions`, `expedition_members` |
 
-Both only create a table. There is no destructive fallback. `MigrationTest` upgrades a version 1
-and a version 2 database with the production factory and checks that the data is still there.
+All only create tables and indices. There is no destructive fallback. `MigrationTest` upgrades old
+databases with the production factory and checks that the data is still there.
 
 Room writes the schema JSON to `core/data/schemas/` during a build (CI uploads it). Commit it
 after the first successful build.

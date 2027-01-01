@@ -841,6 +841,215 @@
     256,
     139
    ]
+  },
+  "battle_floor01": {
+   "file": "battle/floor01.png",
+   "size": [
+    416,
+    225
+   ]
+  },
+  "battle_hero": {
+   "file": "battle/hero.png",
+   "size": [
+    300,
+    288
+   ]
+  },
+  "battle_gloomshard": {
+   "file": "battle/gloomshard.png",
+   "size": [
+    500,
+    400
+   ]
+  },
+  "mission_art": {
+   "file": "battle/mission_art.png",
+   "size": [
+    384,
+    54
+   ],
+   "frames": {
+    "floor01": {
+     "x": 0,
+     "y": 0,
+     "w": 96,
+     "h": 54,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "expedition": {
+     "x": 96,
+     "y": 0,
+     "w": 96,
+     "h": 54,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "training_locked": {
+     "x": 192,
+     "y": 0,
+     "w": 96,
+     "h": 54,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "training_open": {
+     "x": 288,
+     "y": 0,
+     "w": 96,
+     "h": 54,
+     "anchor": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  "ui_icons": {
+   "file": "ui/icons.png",
+   "size": [
+    208,
+    16
+   ],
+   "frames": {
+    "hp": {
+     "x": 0,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "exp": {
+     "x": 16,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "gold": {
+     "x": 32,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "attack": {
+     "x": 48,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "defense": {
+     "x": 64,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "speed": {
+     "x": 80,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "equipment": {
+     "x": 96,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "victory": {
+     "x": 112,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "defeat": {
+     "x": 128,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "lock": {
+     "x": 144,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "material": {
+     "x": 160,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "blade": {
+     "x": 176,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    },
+    "charm": {
+     "x": 192,
+     "y": 0,
+     "w": 16,
+     "h": 16,
+     "anchor": [
+      0,
+      0
+     ]
+    }
+   }
   }
  },
  "groundDecor": [
@@ -11985,6 +12194,152 @@
     }
    ],
    "heroSlots": []
+  }
+ },
+ "battle": {
+  "world": {
+   "width": 416,
+   "height": 225,
+   "safeArea": {
+    "x": 64,
+    "y": 34,
+    "width": 288,
+    "height": 162
+   }
+  },
+  "hero": {
+   "asset": "battle_hero",
+   "frameSize": [
+    60,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "animations": {
+    "idle": {
+     "row": 0,
+     "durationsMs": [
+      450,
+      200,
+      220,
+      260
+     ]
+    },
+    "attack": {
+     "row": 1,
+     "durationsMs": [
+      110,
+      110,
+      80,
+      150,
+      130
+     ]
+    },
+    "guard": {
+     "row": 2,
+     "durationsMs": [
+      130,
+      500
+     ]
+    },
+    "hurt": {
+     "row": 3,
+     "durationsMs": [
+      170,
+      170
+     ]
+    },
+    "victory": {
+     "row": 4,
+     "durationsMs": [
+      220,
+      220,
+      500
+     ]
+    },
+    "death": {
+     "row": 5,
+     "durationsMs": [
+      220,
+      240,
+      240,
+      150,
+      600
+     ]
+    }
+   }
+  },
+  "monsters": {
+   "gloomshard-stalker": {
+    "asset": "battle_gloomshard",
+    "frameSize": [
+     100,
+     80
+    ],
+    "anchor": [
+     51,
+     74
+    ],
+    "animations": {
+     "idle": {
+      "row": 0,
+      "durationsMs": [
+       260,
+       220,
+       260,
+       220
+      ]
+     },
+     "charge": {
+      "row": 1,
+      "durationsMs": [
+       280,
+       280
+      ]
+     },
+     "attack": {
+      "row": 2,
+      "durationsMs": [
+       180,
+       90,
+       180,
+       150
+      ]
+     },
+     "hurt": {
+      "row": 3,
+      "durationsMs": [
+       150,
+       170
+      ]
+     },
+     "death": {
+      "row": 4,
+      "durationsMs": [
+       200,
+       220,
+       200,
+       240,
+       600
+      ]
+     }
+    }
+   }
+  },
+  "floors": {
+   "floor-01": {
+    "background": "battle_floor01",
+    "heroSpot": [
+     148,
+     160
+    ],
+    "enemySpot": [
+     270,
+     164
+    ]
+   }
   }
  }
 }

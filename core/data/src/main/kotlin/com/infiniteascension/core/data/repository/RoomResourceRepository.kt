@@ -25,11 +25,12 @@ class RoomResourceRepository(
     }
 
     override fun observeWallet(): Flow<ResourceWallet> =
-        dao.observeAll().map { rows ->
-            ResourceWallet.of(
-                rows.associate { enumValueOf<ResourceType>(it.resourceType) to it.amount }
-            )
-        }
+        dao.observeAll().map { it.toWallet() }
+
+    override suspend fun current(): ResourceWallet = dao.all().toWallet()
+
+    private fun List<ResourceBalanceEntity>.toWallet(): ResourceWallet =
+        ResourceWallet.of(associate { enumValueOf<ResourceType>(it.resourceType) to it.amount })
 
     override suspend fun isEmpty(): Boolean = dao.count() == 0
 }
