@@ -53,7 +53,7 @@ class ProgressionPersistenceTest {
         val start = StartExpeditionUseCase(
             tx, heroes, expeditions, progress, inventory, clock, { 1L }, { "run-1" }
         )
-        val play = PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, clock)
+        val play = PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, rooms, clock)
         val acknowledge = AcknowledgeExpeditionUseCase(tx, expeditions)
         val recovery = RecoverHeroesUseCase(tx, heroes, progress, clock)
         val equipment = ManageEquipmentUseCase(tx, heroes, inventory)

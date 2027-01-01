@@ -101,11 +101,18 @@ data class Hero(
     val condition: HeroCondition,
     val lifeState: HeroLifeState = HeroLifeState.ALIVE,
     val activityState: HeroActivityState = HeroActivityState.AVAILABLE,
-    val stats: HeroStats = HeroStats.baseline(identity.classType, progression.level)
+    val stats: HeroStats = HeroStats.baseline(identity.classType, progression.level),
+    val location: HeroLocation = HeroLocation.defaultFor(lifeState, activityState)
 ) {
     val id: HeroId get() = identity.id
 
     init {
+        require((lifeState == HeroLifeState.DEAD) == (location == HeroLocation.NONE)) {
+            "Only a DEAD Hero has no location"
+        }
+        require((activityState == HeroActivityState.EXPEDITION) == (location == HeroLocation.EXPEDITION)) {
+            "A Hero is at the EXPEDITION location exactly while on an expedition"
+        }
         when (lifeState) {
             HeroLifeState.ALIVE -> {
                 require(condition.currentHp > 0) { "An ALIVE Hero must have HP above zero" }
@@ -174,6 +181,7 @@ data class Hero(
         return copy(
             lifeState = HeroLifeState.INJURED,
             activityState = HeroActivityState.RESTING,
+            location = HeroLocation.RECREATION_ROOM,
             condition = condition.copy(
                 currentHp = restoredHp,
                 criticalDeadline = null
@@ -190,6 +198,7 @@ data class Hero(
         return copy(
             lifeState = HeroLifeState.DEAD,
             activityState = HeroActivityState.NONE,
+            location = HeroLocation.NONE,
             condition = condition.copy(currentHp = 0, criticalDeadline = null)
         )
     }
@@ -200,6 +209,7 @@ data class Hero(
         require(activityState == HeroActivityState.EXPEDITION) { "Only an expedition Hero can return" }
         return copy(
             activityState = HeroActivityState.AVAILABLE,
+            location = HeroLocation.LOBBY,
             condition = condition.copy(currentHp = condition.maxHp)
         )
     }
@@ -211,12 +221,16 @@ data class Hero(
         return copy(
             lifeState = HeroLifeState.ALIVE,
             activityState = HeroActivityState.AVAILABLE,
+            location = HeroLocation.LOBBY,
             condition = condition.copy(currentHp = condition.maxHp)
         )
     }
 
     /** Assigns a living Hero to an activity while enforcing life-state restrictions. */
-    fun startActivity(activity: HeroActivityState): Hero {
+    fun startActivity(
+        activity: HeroActivityState,
+        at: HeroLocation = HeroLocation.defaultFor(lifeState, activity)
+    ): Hero {
         require(activity != HeroActivityState.NONE) { "NONE is reserved for DEAD Heroes" }
         when (lifeState) {
             HeroLifeState.ALIVE -> Unit
@@ -226,6 +240,16 @@ data class Hero(
             HeroLifeState.CRITICAL -> throw IllegalStateException("A CRITICAL Hero cannot start another activity")
             HeroLifeState.DEAD -> throw IllegalStateException("A DEAD Hero cannot start an activity")
         }
-        return copy(activityState = activity)
+        return copy(activityState = activity, location = at)
+    }
+
+    /**
+     * Walks an idle Hero to another place in the base. A Hero who trains or rests stays with
+     * that activity, and expeditions are entered and left through their own rules.
+     */
+    fun moveTo(destination: HeroLocation): Hero {
+        require(activityState == HeroActivityState.AVAILABLE) { "Only an AVAILABLE Hero can be moved" }
+        require(destination.isAtBase) { "A Hero can only be moved within the base" }
+        return copy(location = destination)
     }
 }

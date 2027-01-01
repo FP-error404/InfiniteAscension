@@ -71,7 +71,7 @@ jobs:
       - name: Export Room schema
         run: |
           ./gradlew :core:data:kspDebugKotlin --rerun --no-build-cache
-          test -f core/data/schemas/com.infiniteascension.core.data.local.GameDatabase/4.json
+          test -f core/data/schemas/com.infiniteascension.core.data.local.GameDatabase/5.json
 
       - name: Android lint (report only)
         continue-on-error: true

@@ -22,6 +22,7 @@ import com.infiniteascension.core.domain.expedition.ExpeditionStatus
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLifeState
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.progression.FloorRecord
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
@@ -127,11 +128,12 @@ class ExpeditionFlowTest {
     private val start = StartExpeditionUseCase(
         tx, heroes, expeditions, progress, inventory, { now }, { seed }, { "run-${++ids}" }
     )
-    private val play = PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, { now })
-    private val retreat = RetreatExpeditionUseCase(tx, heroes, expeditions)
+    private val play = PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, rooms, { now })
+    private val retreat = RetreatExpeditionUseCase(tx, heroes, expeditions, rooms)
     private val acknowledge = AcknowledgeExpeditionUseCase(tx, expeditions)
     private val recovery = RecoverHeroesUseCase(tx, heroes, progress, { now })
     private val equipment = ManageEquipmentUseCase(tx, heroes, inventory)
+    private val move = MoveHeroUseCase(tx, heroes, rooms)
     private val floor = FloorCatalog.FLOOR_01.id
     private val arlen = SeedDevelopmentHeroUseCase.ID
     private val hero get() = heroes.heroes.getValue(arlen)
@@ -140,6 +142,28 @@ class ExpeditionFlowTest {
     fun newGame(): Unit = runBlocking {
         SeedDevelopmentHeroUseCase(heroes)()
         tx.seeding = false
+    }
+
+    @Test
+    fun aMoveIsWrittenInsideATransactionAndOnlyToAnOpenPlace() = runBlocking {
+        assertEquals(HeroLocation.LOBBY, hero.location)
+        assertEquals(MoveResult.MOVED, move(arlen, HeroLocation.BASE_WORLD))
+        assertEquals(HeroLocation.BASE_WORLD, hero.location)
+        assertEquals(MoveResult.ROOM_CLOSED, move(arlen, HeroLocation.SYNTHESIS_ROOM))
+        assertEquals(MoveResult.INVALID_DESTINATION, move(arlen, HeroLocation.EXPEDITION))
+        assertEquals(MoveResult.UNKNOWN_HERO, move(HeroId("nobody"), HeroLocation.LOBBY))
+        assertEquals(HeroLocation.BASE_WORLD, hero.location)
+        assertEquals(1, heroes.heroes.size)
+    }
+
+    @Test
+    fun aDeployedHeroCannotBeMovedAndComesHomeToTheLobby() = runBlocking {
+        move(arlen, HeroLocation.BASE_WORLD)
+        val run = begin()
+        assertEquals(HeroLocation.EXPEDITION, hero.location)
+        assertEquals(MoveResult.HERO_BUSY, move(arlen, HeroLocation.LOBBY))
+        fightWell(run)
+        assertEquals(HeroLocation.LOBBY, hero.location)
     }
 
     private suspend fun begin(): Expedition =
@@ -229,6 +253,8 @@ class ExpeditionFlowTest {
         assertEquals(ExpeditionStatus.DEFEAT, done.status)
         assertEquals(HeroLifeState.INJURED, hero.lifeState)
         assertEquals(HeroActivityState.RESTING, hero.activityState)
+        // The Recreation Room is still locked, so the Hero rests where the player can see them.
+        assertEquals(HeroLocation.LOBBY, hero.location)
         assertTrue(wallet.wallet.snapshot().isEmpty())
         assertTrue(progress.floors.isEmpty())
         assertEquals(RoomStatus.LOCKED, rooms.status(RoomType.TRAINING))

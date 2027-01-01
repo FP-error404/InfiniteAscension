@@ -17,6 +17,7 @@ import com.infiniteascension.core.domain.hero.HeroClassType
 import com.infiniteascension.core.domain.hero.HeroCondition
 import com.infiniteascension.core.domain.hero.HeroIdentity
 import com.infiniteascension.core.domain.hero.HeroLifeState
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.hero.HeroProgression
 import com.infiniteascension.core.domain.hero.HeroRarity
 import com.infiniteascension.core.domain.hero.HeroStats
@@ -77,7 +78,8 @@ private fun Hero.toEntity() = HeroEntity(
     loyalty = condition.loyalty,
     criticalDeadline = condition.criticalDeadline?.toString(),
     lifeState = lifeState.name,
-    activityState = activityState.name
+    activityState = activityState.name,
+    location = location.name
 )
 
 private fun HeroWithDetails.toDomain(): Hero {
@@ -109,6 +111,7 @@ private fun HeroWithDetails.toDomain(): Hero {
         lifeState = enumValueOf<HeroLifeState>(entity.lifeState),
         activityState = enumValueOf<HeroActivityState>(entity.activityState),
         stats = stats?.let { HeroStats(it.attack, it.defense, it.speed) }
-            ?: HeroStats.baseline(classType, entity.level)
+            ?: HeroStats.baseline(classType, entity.level),
+        location = enumValueOf<HeroLocation>(entity.location)
     )
 }

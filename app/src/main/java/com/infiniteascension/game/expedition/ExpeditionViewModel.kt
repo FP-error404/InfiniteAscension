@@ -232,9 +232,11 @@ class ExpeditionViewModel(
                     PlayRoundUseCase(
                         game.transaction, game.heroRepository, game.expeditionRepository,
                         game.progressRepository, game.inventoryRepository, game.resourceRepository,
-                        game.facilityUnlocks, clock
+                        game.facilityUnlocks, game.baseRepository, clock
                     ),
-                    RetreatExpeditionUseCase(game.transaction, game.heroRepository, game.expeditionRepository),
+                    RetreatExpeditionUseCase(
+                        game.transaction, game.heroRepository, game.expeditionRepository, game.baseRepository
+                    ),
                     AcknowledgeExpeditionUseCase(game.transaction, game.expeditionRepository),
                     game.recovery,
                     createSavedStateHandle()

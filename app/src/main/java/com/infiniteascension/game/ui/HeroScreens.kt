@@ -35,6 +35,7 @@ import com.infiniteascension.core.domain.equipment.effectiveStats
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLifeState
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.hero.HeroStatus
 import com.infiniteascension.core.domain.hero.LevelCurve
 import com.infiniteascension.core.domain.hero.status
@@ -69,7 +70,9 @@ fun summarize(heroes: List<Hero>): HeroSummary {
 data class HeroGear(
     val inventory: List<OwnedEquipment> = emptyList(),
     /** Hero to the moment its rest ends. */
-    val recoveries: Map<HeroId, Long> = emptyMap()
+    val recoveries: Map<HeroId, Long> = emptyMap(),
+    /** Places in the base an idle Hero can be sent to: the yard and every open room. */
+    val destinations: List<HeroLocation> = emptyList()
 ) {
     fun statusOf(hero: Hero): HeroStatus = hero.status(hero.id in recoveries)
 }
@@ -147,6 +150,7 @@ internal fun HeroCard(
                     StatLine(assets, "exp", "EXP", experienceText(hero))
                 }
                 StatLine(assets, "equipment", "Equipment", worn.ifEmpty { "None" })
+                Text("Location: ${locationLabel(hero.location)}", color = Muted, fontSize = 10.sp)
             }
         }
     }
@@ -167,6 +171,7 @@ fun HeroDetailScreen(
     onUnequip: (itemId: String) -> Unit,
     onRest: (heroId: String) -> Unit,
     onTick: () -> Unit,
+    onMove: (heroId: String, destination: HeroLocation) -> Unit,
     onBack: () -> Unit
 ) {
     val now = recoveryClock(hero != null && hero.id in gear.recoveries, onTick)
@@ -181,6 +186,7 @@ fun HeroDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Attributes(assets, hero, gear, now, onRest)
+                Whereabouts(hero, gear.destinations, onMove)
                 Biography(hero)
             }
             Column(
@@ -243,6 +249,39 @@ private fun Attributes(
                 1f - (readyAt - now) / RecoverHeroesUseCase.REST_MILLIS.toFloat(),
                 Gold, Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+internal fun locationLabel(location: HeroLocation): String = when (location) {
+    HeroLocation.BASE_WORLD -> "Base yard"
+    HeroLocation.LOBBY -> "Lobby"
+    HeroLocation.TRAINING_ROOM -> "Training Room"
+    HeroLocation.RECREATION_ROOM -> "Recreation Room"
+    HeroLocation.SYNTHESIS_ROOM -> "Synthesis Room"
+    HeroLocation.BLACKSMITH_ROOM -> "Blacksmith"
+    HeroLocation.SUMMONING_ROOM -> "Summoning Room"
+    HeroLocation.EXPEDITION -> "On expedition"
+    HeroLocation.NONE -> "Gone"
+}
+
+/** Where the Hero is, and where an idle Hero can be sent. */
+@Composable
+private fun Whereabouts(
+    hero: Hero,
+    destinations: List<HeroLocation>,
+    onMove: (heroId: String, destination: HeroLocation) -> Unit
+) {
+    GameCard(Modifier.fillMaxWidth()) {
+        Text("LOCATION", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        Text(locationLabel(hero.location), color = PrimaryText, fontSize = 12.sp)
+        if (hero.activityState == HeroActivityState.AVAILABLE) {
+            destinations.filter { it != hero.location }.forEach { destination ->
+                GameButton(
+                    "MOVE TO ${locationLabel(destination).uppercase(Locale.US)}",
+                    Modifier.fillMaxWidth()
+                ) { onMove(hero.id.value, destination) }
+            }
         }
     }
 }
@@ -339,7 +378,8 @@ data class HeroActions(
     val equip: (itemId: String, heroId: String) -> Unit,
     val unequip: (itemId: String) -> Unit,
     val rest: (heroId: String) -> Unit,
-    val tick: () -> Unit
+    val tick: () -> Unit,
+    val move: (heroId: String, destination: HeroLocation) -> Unit
 )
 
 /** The roster, or the detail of [selectedId]: the same two screens wherever they are opened. */
@@ -363,7 +403,7 @@ fun HeroBook(
         FadeIn(selectedId) {
             HeroDetailScreen(
                 assets, detail?.takeIf { it.id.value == selectedId }, gear,
-                actions.equip, actions.unequip, actions.rest, actions.tick, onCloseDetail
+                actions.equip, actions.unequip, actions.rest, actions.tick, actions.move, onCloseDetail
             )
         }
     }

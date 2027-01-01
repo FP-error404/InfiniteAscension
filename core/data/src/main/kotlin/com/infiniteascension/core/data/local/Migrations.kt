@@ -39,7 +39,7 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-private val VERSION_4_SQL = listOf(
+internal val VERSION_4_SQL = listOf(
     "CREATE TABLE IF NOT EXISTS `hero_stats` (`heroId` TEXT NOT NULL, `attack` INTEGER NOT NULL, " +
         "`defense` INTEGER NOT NULL, `speed` INTEGER NOT NULL, PRIMARY KEY(`heroId`), " +
         "FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
@@ -67,4 +67,24 @@ private val VERSION_4_SQL = listOf(
         "`speed` INTEGER NOT NULL, `skillCooldown` INTEGER NOT NULL, " +
         "PRIMARY KEY(`expeditionId`, `position`), " +
         "FOREIGN KEY(`expeditionId`) REFERENCES `expeditions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+)
+
+/**
+ * Additive only: version 5 gives every Hero one location, derived from what the Hero was doing.
+ * Idle Heroes start in the Lobby, and so do resting ones while the Recreation Room is closed.
+ */
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        VERSION_5_SQL.forEach(db::execSQL)
+    }
+}
+
+private val VERSION_5_SQL = listOf(
+    "ALTER TABLE `heroes` ADD COLUMN `location` TEXT NOT NULL DEFAULT 'LOBBY'",
+    "UPDATE `heroes` SET `location` = 'TRAINING_ROOM' WHERE `activityState` = 'TRAINING'",
+    "UPDATE `heroes` SET `location` = 'RECREATION_ROOM' WHERE `activityState` = 'RESTING' " +
+        "AND EXISTS (SELECT 1 FROM `base_rooms` WHERE `type` = 'RECREATION' " +
+        "AND `status` IN ('ACTIVE', 'UPGRADING'))",
+    "UPDATE `heroes` SET `location` = 'EXPEDITION' WHERE `activityState` = 'EXPEDITION'",
+    "UPDATE `heroes` SET `location` = 'NONE' WHERE `lifeState` = 'DEAD'"
 )

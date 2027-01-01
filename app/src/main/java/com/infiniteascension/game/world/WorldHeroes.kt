@@ -2,8 +2,7 @@ package com.infiniteascension.game.world
 
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.Hero
-import com.infiniteascension.core.domain.hero.HeroActivityState
-import com.infiniteascension.core.domain.hero.HeroLifeState
+import com.infiniteascension.core.domain.hero.HeroLocation
 import kotlin.math.abs
 
 /** [position] is the feet anchor in world units. */
@@ -35,37 +34,34 @@ private fun hiddenByBuilding(manifest: WorldManifest, at: Point): Boolean =
     }
 
 /**
- * Deterministic: Heroes are ordered by id and take the free spots of their zone, best
- * first. Nobody is placed inside an obstacle, behind a building, on the player spawn or
- * on top of another Hero; Heroes beyond a zone's room are only listed in the roster.
+ * Draws only the Heroes whose location is the base world. Deterministic: ordered by id, they
+ * take the free spots of the plaza by the Lobby, then the other yards. Nobody is placed inside
+ * an obstacle, behind a building, on the player spawn or on top of another Hero; Heroes beyond
+ * the room available are only listed in the roster.
  */
 fun placeHeroes(heroes: List<Hero>, manifest: WorldManifest): List<WorldHeroActor> {
     val collision = WorldCollisionData.create(manifest)
     fun below(type: RoomType) = manifest.buildings.first { it.type == type }.pos.let { Point(it.x, it.y + 24) }
-    // The cramped zones pick first; the open plaza by the Lobby has spots to spare.
-    val zones = listOf(
-        HeroActivityState.TRAINING to below(RoomType.TRAINING),
-        HeroActivityState.RESTING to below(RoomType.RECREATION),
-        HeroActivityState.AVAILABLE to manifest.hero.pos
-    )
-    val living = heroes.filter { it.lifeState != HeroLifeState.DEAD }.sortedBy { it.id.value }
+    val zones = listOf(manifest.hero.pos, below(RoomType.TRAINING), below(RoomType.RECREATION))
+    val spots = zones.asSequence()
+        .flatMap { zone ->
+            ROWS.asSequence().flatMap { row ->
+                COLUMNS.asSequence().map { Point(zone.x + it * SPACING_X, zone.y + row * SPACING_Y) }
+            }
+        }
+        .filter { collision.isFree(it.x.toFloat(), it.y.toFloat()) }
+        .filterNot { hiddenByBuilding(manifest, it) || crowds(it, manifest.playerSpawn) }
+        .iterator()
     val taken = mutableListOf<Point>()
-    return zones.flatMap { (activity, zone) ->
-        val spots = ROWS.asSequence()
-            .flatMap { row -> COLUMNS.asSequence().map { Point(zone.x + it * SPACING_X, zone.y + row * SPACING_Y) } }
-            .filter { collision.isFree(it.x.toFloat(), it.y.toFloat()) }
-            .filterNot { hiddenByBuilding(manifest, it) || crowds(it, manifest.playerSpawn) }
-            .iterator()
-        living.filter { it.activityState == activity }.mapNotNull { hero ->
-            var spot: Point? = null
-            while (spot == null && spots.hasNext()) {
-                val candidate = spots.next()
-                if (taken.none { crowds(it, candidate) }) spot = candidate
-            }
-            spot?.let {
-                taken += it
-                WorldHeroActor(hero.id.value, it)
-            }
+    return heroes.filter { it.location == HeroLocation.BASE_WORLD }.sortedBy { it.id.value }.mapNotNull { hero ->
+        var spot: Point? = null
+        while (spot == null && spots.hasNext()) {
+            val candidate = spots.next()
+            if (taken.none { crowds(it, candidate) }) spot = candidate
+        }
+        spot?.let {
+            taken += it
+            WorldHeroActor(hero.id.value, it)
         }
     }
 }

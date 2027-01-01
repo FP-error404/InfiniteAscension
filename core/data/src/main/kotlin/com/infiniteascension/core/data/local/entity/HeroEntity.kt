@@ -1,5 +1,6 @@
 package com.infiniteascension.core.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -28,7 +29,9 @@ data class HeroEntity(
     /** ISO-8601 UTC instant; preserves nanosecond precision. */
     val criticalDeadline: String?,
     val lifeState: String,
-    val activityState: String
+    val activityState: String,
+    /** A single column, so a Hero can never be in two places. */
+    @ColumnInfo(defaultValue = "LOBBY") val location: String
 )
 
 @Entity(

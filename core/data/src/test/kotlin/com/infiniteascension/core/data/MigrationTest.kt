@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import com.infiniteascension.core.common.HeroId
 import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.data.local.GameDatabase
+import com.infiniteascension.core.data.local.VERSION_4_SQL
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomExpeditionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
@@ -19,6 +20,7 @@ import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroClassType
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.hero.HeroStats
 import com.infiniteascension.core.domain.player.PlayerBaseState
 import com.infiniteascension.core.domain.player.WorldPosition
@@ -81,7 +83,7 @@ class MigrationTest {
 
         val wallet = RoomResourceRepository(db).observeWallet().first()
         assertEquals(12_500L, wallet.balanceOf(ResourceType.GOLD))
-        assertEquals(4, db.openHelper.readableDatabase.version)
+        assertEquals(5, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -109,7 +111,7 @@ class MigrationTest {
         rooms.save(RoomType.LOBBY, PlayerBaseState(WorldPosition(5f, 6f)))
         assertEquals(WorldPosition(5f, 6f), rooms.load(RoomType.LOBBY)?.position)
         assertEquals("Astra", RoomHeroRepository(db).findById(HeroId("hero-1"))?.identity?.name)
-        assertEquals(4, db.openHelper.readableDatabase.version)
+        assertEquals(5, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -128,6 +130,54 @@ class MigrationTest {
         assertEquals(hero, heroes.findById(HeroId("hero-1")))
     }
 
+    /** The version 4 shape of app 0.7.0, with one Hero in every state. */
+    private fun upgradeFixtureToVersionFour(recreationStatus: String) {
+        val raw = app.openOrCreateDatabase(GameDatabase.DATABASE_NAME, Context.MODE_PRIVATE, null)
+        VERSION_2_ADDITIONS.forEach(raw::execSQL)
+        raw.execSQL(VERSION_3_TABLE)
+        VERSION_4_SQL.forEach(raw::execSQL)
+        fun insert(id: String, hp: Int, life: String, activity: String) = raw.execSQL(
+            "INSERT INTO heroes VALUES ('$id','t','$id','COMMON','WARRIOR',1,0,0,$hp,100,0,0,100,NULL,'$life','$activity')"
+        )
+        insert("idle", 100, "ALIVE", "AVAILABLE")
+        insert("resting", 1, "INJURED", "RESTING")
+        insert("away", 100, "ALIVE", "EXPEDITION")
+        insert("fallen", 0, "DEAD", "NONE")
+        raw.execSQL("INSERT INTO base_rooms VALUES ('room-recreation','RECREATION',1,0,'$recreationStatus',0)")
+        raw.version = 4
+        raw.close()
+    }
+
+    private suspend fun locations(db: GameDatabase) =
+        RoomHeroRepository(db).observeAll().first().associate { it.id.value to it.location }
+
+    @Test
+    fun upgradingToVersionFiveGivesEveryHeroExactlyOneLocation() = runBlocking {
+        upgradeFixtureToVersionFour("LOCKED")
+        val db = GameDatabase.create(app).also { database = it }
+
+        assertEquals(
+            mapOf(
+                "hero-1" to HeroLocation.TRAINING_ROOM,
+                "idle" to HeroLocation.LOBBY,
+                "resting" to HeroLocation.LOBBY,
+                "away" to HeroLocation.EXPEDITION,
+                "fallen" to HeroLocation.NONE
+            ),
+            locations(db)
+        )
+        assertEquals(WorldPosition(321f, 222f), RoomPlayerBaseRepository(db).load()?.position)
+        assertEquals(5, db.openHelper.readableDatabase.version)
+    }
+
+    @Test
+    fun aRestingHeroMigratesIntoAnOpenRecreationRoom() = runBlocking {
+        upgradeFixtureToVersionFour("ACTIVE")
+        val db = GameDatabase.create(app).also { database = it }
+
+        assertEquals(HeroLocation.RECREATION_ROOM, locations(db)["resting"])
+    }
+
     @Test
     fun versionOneTriggersStillGuardResources() {
         val db = GameDatabase.create(app).also { database = it }
@@ -140,6 +190,9 @@ class MigrationTest {
     }
 
     private companion object {
+        const val VERSION_3_TABLE =
+            "CREATE TABLE IF NOT EXISTS `interior_player_positions` (`roomType` TEXT NOT NULL, `worldX` REAL NOT NULL, `worldY` REAL NOT NULL, `facing` TEXT NOT NULL, PRIMARY KEY(`roomType`))"
+
         val VERSION_2_ADDITIONS = listOf(
             "CREATE TABLE IF NOT EXISTS `player_base_state` (`id` TEXT NOT NULL, `worldX` REAL NOT NULL, `worldY` REAL NOT NULL, `facing` TEXT NOT NULL, PRIMARY KEY(`id`))",
             "INSERT INTO player_base_state VALUES ('player', 321.0, 222.0, 'LEFT')"

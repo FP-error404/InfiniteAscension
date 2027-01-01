@@ -3,8 +3,10 @@ package com.infiniteascension.game.interior
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLifeState
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.game.world.WorldManifest
 import com.infiniteascension.game.world.hero
+import com.infiniteascension.game.world.placeHeroes
 import java.io.File
 import java.security.MessageDigest
 import kotlin.math.abs
@@ -48,6 +50,19 @@ class InteriorContentTest {
     }
 
     @Test
+    fun aHeroIsDrawnInExactlyTheSceneTheyAreIn() {
+        HeroLocation.entries.filter { it.isAtBase }.forEach { location ->
+            val arlen = listOf(hero("arlen", HeroActivityState.AVAILABLE, location = location))
+            val outside = placeHeroes(arlen, manifest).size
+            val indoors = RoomType.entries.filter { type ->
+                placeInside(type, arlen, manifest.interiors.getValue(type)).isNotEmpty()
+            }
+            assertEquals(location.name, 1, outside + indoors.size)
+            assertEquals(location.name, listOfNotNull(location.room), indoors)
+        }
+    }
+
+    @Test
     fun theLobbyListsTheWholeRoster() {
         assertEquals(roster, rosterFor(RoomType.LOBBY, roster))
         assertEquals(heroesInside(RoomType.TRAINING, roster), rosterFor(RoomType.TRAINING, roster))
@@ -67,6 +82,9 @@ class InteriorContentTest {
         }
         listOf(RoomType.LOBBY, RoomType.TRAINING, RoomType.RECREATION).forEach {
             assertTrue(manifest.interiors.getValue(it).heroSlots.size >= 12)
+        }
+        RoomType.entries.forEach {
+            assertTrue(it.name, manifest.interiors.getValue(it).heroSlots.size >= 8)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.infiniteascension.core.application.usecase
 
+import com.infiniteascension.core.application.repository.BaseRepository
 import com.infiniteascension.core.application.repository.ExpeditionRepository
 import com.infiniteascension.core.application.repository.HeroRepository
 import com.infiniteascension.core.application.repository.InventoryRepository
@@ -23,6 +24,7 @@ import com.infiniteascension.core.domain.expedition.ExpeditionStatus
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.gainExperience
+import com.infiniteascension.core.domain.hero.restingLocation
 import com.infiniteascension.core.domain.progression.FloorRecord
 import com.infiniteascension.core.domain.resource.ResourceType
 import kotlin.random.Random
@@ -41,6 +43,7 @@ class PlayRoundUseCase(
     private val inventory: InventoryRepository,
     private val resources: ResourceRepository,
     private val unlocks: SyncFacilityUnlocksUseCase,
+    private val rooms: BaseRepository,
     private val clock: () -> Long
 ) {
     /**
@@ -131,9 +134,10 @@ class PlayRoundUseCase(
 
     /** A beaten Hero is carried home hurt and has to rest before going out again. */
     private suspend fun lose(expedition: Expedition): Expedition {
+        val restAt = restingLocation(rooms.all())
         for (member in expedition.battle.party) {
             val hero = heroes.findById(HeroId(member.id)) ?: continue
-            heroes.save(hero.markInjured(1).startActivity(HeroActivityState.RESTING))
+            heroes.save(hero.markInjured(1).startActivity(HeroActivityState.RESTING, restAt))
         }
         return expedition.copy(status = ExpeditionStatus.DEFEAT)
     }

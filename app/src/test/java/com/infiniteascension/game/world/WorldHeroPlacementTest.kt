@@ -10,7 +10,12 @@ import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Test
 
-internal fun hero(id: String, activity: HeroActivityState, life: HeroLifeState = HeroLifeState.ALIVE): Hero {
+internal fun hero(
+    id: String,
+    activity: HeroActivityState,
+    life: HeroLifeState = HeroLifeState.ALIVE,
+    location: HeroLocation = HeroLocation.defaultFor(life, activity)
+): Hero {
     val down = life == HeroLifeState.CRITICAL || life == HeroLifeState.DEAD
     val deadline = if (life == HeroLifeState.CRITICAL) Instant.EPOCH else null
     return Hero(
@@ -18,9 +23,12 @@ internal fun hero(id: String, activity: HeroActivityState, life: HeroLifeState =
         HeroProgression(),
         HeroCondition(if (down) 0 else 100, 100, criticalDeadline = deadline),
         life,
-        activity
+        activity,
+        location = location
     )
 }
+
+private fun inYard(id: String) = hero(id, HeroActivityState.AVAILABLE, location = HeroLocation.BASE_WORLD)
 
 class WorldHeroPlacementTest {
     private val manifest = WorldManifest.parse(File("src/main/assets/game/manifest.json").readText())
@@ -28,12 +36,11 @@ class WorldHeroPlacementTest {
     private fun place(h: Hero) = placeHeroes(listOf(h), manifest).map { it.position }
 
     @Test
-    fun eachStateUsesItsZone() {
-        fun below(type: RoomType) = building(type).pos.let { Point(it.x, it.y + 24) }
-        assertEquals(listOf(manifest.hero.pos), place(hero("a", HeroActivityState.AVAILABLE)))
-        assertEquals(listOf(below(RoomType.TRAINING)), place(hero("a", HeroActivityState.TRAINING)))
-        assertEquals(listOf(below(RoomType.RECREATION)), place(hero("a", HeroActivityState.RESTING)))
-        assertEquals(listOf(below(RoomType.RECREATION)), place(hero("a", HeroActivityState.RESTING, HeroLifeState.INJURED)))
+    fun onlyBaseWorldHeroesAreDrawnOutside() {
+        assertEquals(listOf(manifest.hero.pos), place(inYard("a")))
+        HeroLocation.entries.filter { it.isAtBase && it != HeroLocation.BASE_WORLD }.forEach {
+            assertTrue(it.name, place(hero("a", HeroActivityState.AVAILABLE, location = it)).isEmpty())
+        }
         assertTrue(place(hero("a", HeroActivityState.EXPEDITION)).isEmpty())
         assertTrue(place(hero("a", HeroActivityState.EXPEDITION, HeroLifeState.CRITICAL)).isEmpty())
         assertTrue(place(hero("a", HeroActivityState.NONE, HeroLifeState.DEAD)).isEmpty())
@@ -41,7 +48,7 @@ class WorldHeroPlacementTest {
 
     @Test
     fun placementIsDeterministicAndDoesNotOverlap() {
-        val heroes = (10..21).map { hero("h$it", HeroActivityState.AVAILABLE) }
+        val heroes = (10..21).map { inYard("h$it") }
         val actors = placeHeroes(heroes, manifest)
         assertEquals(actors, placeHeroes(heroes.reversed(), manifest))
         actors.forEachIndexed { i, a ->
@@ -53,15 +60,10 @@ class WorldHeroPlacementTest {
 
     @Test
     fun heroesStandOnFreeVisibleGroundAndNeverOnTheSpawn() {
-        val activities = listOf(HeroActivityState.AVAILABLE, HeroActivityState.TRAINING, HeroActivityState.RESTING)
-        val heroes = (100..129).map { hero("h$it", activities[it % 3]) }
-        val actors = placeHeroes(heroes, manifest)
+        val actors = placeHeroes((100..129).map { inYard("h$it") }, manifest)
         val world = WorldCollisionData.create(manifest)
 
-        activities.forEachIndexed { index, activity ->
-            val ids = heroes.filter { it.activityState == activity }.map { it.id.value }.toSet()
-            assertTrue("zone $index is too small", actors.count { it.heroId in ids } >= 8)
-        }
+        assertTrue("the yards are too small", actors.size >= 20)
         actors.forEachIndexed { i, actor ->
             val at = actor.position
             assertTrue("$at is blocked", world.isFree(at.x.toFloat(), at.y.toFloat()))
@@ -83,7 +85,7 @@ class WorldHeroPlacementTest {
 
     @Test
     fun tappingAHeroPicksThatHero() {
-        val actors = placeHeroes((10..13).map { hero("h$it", HeroActivityState.AVAILABLE) }, manifest)
+        val actors = placeHeroes((10..13).map { inYard("h$it") }, manifest)
         actors.forEach {
             val hit = worldHit(manifest, actors, it.position.x.toFloat(), it.position.y - 10f)
             assertEquals(WorldHitTarget.HeroTarget(it.heroId), hit)

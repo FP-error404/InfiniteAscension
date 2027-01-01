@@ -43,7 +43,7 @@ import com.infiniteascension.core.data.local.entity.ResourceBalanceEntity
         ExpeditionEntity::class,
         ExpeditionMemberEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -86,6 +86,6 @@ abstract class GameDatabase : RoomDatabase() {
                 context.applicationContext,
                 GameDatabase::class.java,
                 DATABASE_NAME
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).addCallback(invariantsCallback()).build()
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).addCallback(invariantsCallback()).build()
     }
 }

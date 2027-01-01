@@ -54,6 +54,13 @@ joystick → PlayerSession → PlayerMovementController → CollisionWorld
 Rendering only reads presentation state. `WorldRenderer` never touches a DAO or changes a
 domain object.
 
+## Hero location
+
+Every Hero has exactly one `HeroLocation`, separate from `HeroActivityState`. The base world and
+each interior draw only the Heroes at their own location; the roster lists everyone. An idle Hero
+is moved from the Hero detail screen (`MoveHeroUseCase`). Details and acceptance criteria:
+[Hero Presence v0.8](docs/HERO_PRESENCE_V0_8.md).
+
 ## Controls
 
 - **Joystick (bottom left):** walk in eight directions, outside and in every room. Release to stop.
@@ -158,8 +165,9 @@ the manifest, so edit them there.
 | 2 | `MIGRATION_1_2` | `player_base_state` |
 | 3 | `MIGRATION_2_3` | `interior_player_positions`, one row per room |
 | 4 | `MIGRATION_3_4` | `hero_stats`, `hero_recovery`, `floor_progress`, `equipment_items`, `expeditions`, `expedition_members` |
+| 5 | `MIGRATION_4_5` | `heroes.location`, filled from each Hero's activity and life state |
 
-All only create tables and indices. There is no destructive fallback. `MigrationTest` upgrades old
+All are additive (new tables, indices or a column). There is no destructive fallback. `MigrationTest` upgrades old
 databases with the production factory and checks that the data is still there.
 
 Room writes the schema JSON to `core/data/schemas/` during a build (CI uploads it). Commit it

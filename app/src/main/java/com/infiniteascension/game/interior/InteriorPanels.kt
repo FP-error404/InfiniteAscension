@@ -29,6 +29,7 @@ import com.infiniteascension.game.ui.Muted
 import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PanelRaised
 import com.infiniteascension.game.ui.PrimaryText
+import com.infiniteascension.game.ui.locationLabel
 import java.util.Locale
 
 /** What one object really knows. Systems that do not exist yet offer no controls. */
@@ -53,7 +54,7 @@ internal fun InteractionPanel(
                 Note("Practice dummies. Training drills are not designed yet, so none can be started.")
             }
             HotspotKind.TRAINING_AREA -> HeroList(
-                heroes?.let { heroesInside(RoomType.TRAINING, it) }, "No hero is training.", onSelectHero
+                heroes?.let { heroesInside(RoomType.TRAINING, it) }, "No hero is here.", onSelectHero
             )
             HotspotKind.SYNTHESIS_ALTAR -> {
                 FacilityFacts(room)
@@ -76,12 +77,12 @@ internal fun InteractionPanel(
                 Note("Equipment is changed from the Hero roster. Forging is not available yet.")
             }
             HotspotKind.RESTING_AREA -> HeroList(
-                heroes?.let { heroesInside(RoomType.RECREATION, it) }, "No hero is resting.", onSelectHero
+                heroes?.let { heroesInside(RoomType.RECREATION, it) }, "No hero is here.", onSelectHero
             )
             HotspotKind.LOUNGE -> {
                 FacilityFacts(room)
                 Fact(
-                    "Heroes resting",
+                    "Heroes here",
                     heroes?.let { heroesInside(RoomType.RECREATION, it).size.toString() } ?: "…"
                 )
             }
@@ -148,6 +149,7 @@ private fun HeroList(heroes: List<Hero>?, emptyText: String, onSelectHero: (Stri
                 )
                 Text("${hero.identity.rarity} ${hero.identity.classType}", color = Accent, fontSize = 10.sp)
                 Text("${hero.lifeState}, ${hero.activityState}", color = Muted, fontSize = 10.sp)
+                Text("Location: ${locationLabel(hero.location)}", color = Muted, fontSize = 10.sp)
                 Text(
                     "HP ${hero.condition.currentHp}/${hero.condition.maxHp}, fatigue ${hero.condition.fatigue}",
                     color = Muted, fontSize = 10.sp

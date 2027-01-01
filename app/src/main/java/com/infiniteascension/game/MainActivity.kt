@@ -152,7 +152,9 @@ private fun InfiniteAscensionApp(
     val expedition by expeditionModel.state.collectAsState()
     val covered = expedition.step != ExpeditionStep.CLOSED
     val heroActions = remember(heroModel) {
-        HeroActions(heroModel::equip, heroModel::unequip, heroModel::rest, heroModel::resolveRecoveries)
+        HeroActions(
+            heroModel::equip, heroModel::unequip, heroModel::rest, heroModel::resolveRecoveries, heroModel::move
+        )
     }
     val world by worldModel.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf("BASE") }

@@ -64,7 +64,7 @@ internal fun PreparationScreen(
         BackHandler { detailId = null }
         HeroDetailScreen(
             assets, living.firstOrNull { it.id.value == detailId }, gear,
-            actions.equip, actions.unequip, actions.rest, actions.tick
+            actions.equip, actions.unequip, actions.rest, actions.tick, actions.move
         ) { detailId = null }
         return
     }
