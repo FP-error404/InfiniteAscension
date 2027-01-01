@@ -70,11 +70,13 @@ class ProgressionPersistenceTest {
     }
 
     @Before
-    fun newGame() = runBlocking {
-        app.deleteDatabase(GameDatabase.DATABASE_NAME)
-        val first = open()
-        SeedBaseRoomsUseCase(first.rooms)()
-        SeedDevelopmentHeroUseCase(first.heroes)()
+    fun newGame() {
+        runBlocking {
+            app.deleteDatabase(GameDatabase.DATABASE_NAME)
+            val first = open()
+            SeedBaseRoomsUseCase(first.rooms)()
+            SeedDevelopmentHeroUseCase(first.heroes)()
+        }
     }
 
     @After
