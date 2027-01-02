@@ -44,7 +44,7 @@ class BaseWorldView(
 
     private val manifest = assets.manifest
     private val renderer = WorldRenderer(assets)
-    private val heroFrames = requireNotNull(manifest.assets[manifest.hero.asset]).animation
+    private val look = HeroLook(manifest)
     private val pose = PlayerPose()
 
     private var selected: RoomType? = null
@@ -93,11 +93,17 @@ class BaseWorldView(
         contentDescription = "Guild base world with movement joystick"
     }
 
-    fun update(statuses: Map<RoomType, RoomStatus>, selected: RoomType?, actors: List<WorldHeroActor>) {
+    fun update(statuses: Map<RoomType, RoomStatus>, selected: RoomType?) {
         this.selected = selected
-        this.actors = actors
         renderer.setStatuses(statuses)
-        renderer.setHeroes(actors)
+        invalidate()
+    }
+
+    /** Called on every simulation tick while somebody moves. */
+    fun setHeroes(value: List<WorldHeroActor>) {
+        if (actors == value) return
+        actors = value
+        renderer.setHeroes(value)
         invalidate()
     }
 
@@ -144,7 +150,6 @@ class BaseWorldView(
     override fun onDraw(canvas: Canvas) {
         val camera = camera ?: return
         val now = SystemClock.uptimeMillis()
-        val (frame, untilNextFrame) = WorldScene.frameAt(heroFrames, now)
         updatePose(now)
 
         canvas.save()
@@ -156,7 +161,7 @@ class BaseWorldView(
             top = camera.toWorldY(0f) - 1f,
             right = camera.toWorldX(width.toFloat()) + 1f,
             bottom = camera.toWorldY(height.toFloat()) + 1f,
-            heroFrame = heroFrames[frame].sprite,
+            now = now,
             player = pose,
             selected = selected
         )
@@ -164,7 +169,7 @@ class BaseWorldView(
         drawJoystick(canvas)
 
         removeCallbacks(nextIdleFrame)
-        if (active && !loop.isRunning) postDelayed(nextIdleFrame, untilNextFrame)
+        if (active && !loop.isRunning) postDelayed(nextIdleFrame, look.untilNextFrame(now))
     }
 
     private fun updatePose(now: Long) {

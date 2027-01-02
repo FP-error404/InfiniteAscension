@@ -6,12 +6,14 @@ import android.util.Log
 import com.infiniteascension.core.application.player.InteriorPositionStore
 import com.infiniteascension.core.application.player.PlayerStateSaver
 import com.infiniteascension.core.application.usecase.RecoverHeroesUseCase
+import com.infiniteascension.core.application.usecase.SaveHeroPositionsUseCase
 import com.infiniteascension.core.application.usecase.SeedBaseRoomsUseCase
 import com.infiniteascension.core.application.usecase.SeedDevelopmentHeroUseCase
 import com.infiniteascension.core.application.usecase.SyncFacilityUnlocksUseCase
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomExpeditionRepository
+import com.infiniteascension.core.data.repository.RoomHeroPositionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
 import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
 import com.infiniteascension.core.data.repository.RoomInventoryRepository
@@ -19,6 +21,7 @@ import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
 import com.infiniteascension.core.data.repository.RoomProgressRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
 import com.infiniteascension.core.data.repository.RoomTransactionRunner
+import com.infiniteascension.core.domain.life.HeroPosition
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.world.WorldAssets
@@ -26,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class InfiniteAscensionApplication : Application() {
     val database: GameDatabase by lazy { GameDatabase.create(this) }
@@ -55,6 +60,20 @@ class InfiniteAscensionApplication : Application() {
     val interiorPositions: InteriorPositionStore by lazy {
         InteriorPositionStore(RoomInteriorPositionRepository(database), scope) {
             Log.e("PlayerState", "Interior position not saved or read", it)
+        }
+    }
+
+    val heroPositionRepository: RoomHeroPositionRepository by lazy { RoomHeroPositionRepository(database) }
+    private val positionWrites = Mutex()
+
+    /** Process-wide as well, so the places saved while leaving are not lost. */
+    fun saveHeroPositions(positions: List<HeroPosition>) {
+        scope.launch {
+            positionWrites.withLock {
+                runCatching {
+                    SaveHeroPositionsUseCase(transaction, heroRepository, heroPositionRepository)(positions)
+                }.onFailure { Log.e("HeroLife", "Positions not saved", it) }
+            }
         }
     }
 

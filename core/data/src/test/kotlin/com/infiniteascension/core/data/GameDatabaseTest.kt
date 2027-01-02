@@ -63,27 +63,15 @@ class GameDatabaseTest {
     }
 
     @Test
-    fun databaseCreatesVersionFiveSchema() {
+    fun databaseCreatesTheCurrentSchema() {
         val sqlite = database.openHelper.readableDatabase
-        assertEquals(5, sqlite.version)
-
-        var hasLocationColumn = false
-        sqlite.query("PRAGMA table_info(`heroes`)").use { cursor ->
-            val nameColumn = cursor.getColumnIndexOrThrow("name")
-            while (cursor.moveToNext()) {
-                if (cursor.getString(nameColumn) == "location") {
-                    hasLocationColumn = true
-                    break
-                }
-            }
-        }
-        assertTrue("Heroes table must include location in schema v5", hasLocationColumn)
+        assertEquals(6, sqlite.version)
 
         sqlite.query(
             "SELECT 1 FROM sqlite_master " +
                 "WHERE type = 'table' AND name = 'interior_player_positions'"
         ).use { cursor ->
-            assertTrue("Interior position table must be retained in schema v5", cursor.moveToFirst())
+            assertTrue("Interior position table must exist in schema v3", cursor.moveToFirst())
         }
     }
 

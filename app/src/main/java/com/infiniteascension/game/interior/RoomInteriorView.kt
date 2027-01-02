@@ -18,6 +18,7 @@ import com.infiniteascension.core.domain.world.Hotspot
 import com.infiniteascension.core.domain.world.nearestHotspot
 import com.infiniteascension.game.world.Camera
 import com.infiniteascension.game.world.FrameLoop
+import com.infiniteascension.game.world.HeroLook
 import com.infiniteascension.game.world.HotspotDef
 import com.infiniteascension.game.world.HudRegions
 import com.infiniteascension.game.world.InteriorDef
@@ -26,7 +27,6 @@ import com.infiniteascension.game.world.OccluderDef
 import com.infiniteascension.game.world.StickVector
 import com.infiniteascension.game.world.WorldAssets
 import com.infiniteascension.game.world.WorldHeroActor
-import com.infiniteascension.game.world.WorldScene
 import com.infiniteascension.game.world.column
 import com.infiniteascension.game.world.pixelPaint
 import com.infiniteascension.game.world.row
@@ -54,7 +54,7 @@ class RoomInteriorView(
     var onInteract: () -> Unit = {}
 
     private val manifest = assets.manifest
-    private val heroFrames = requireNotNull(manifest.assets[manifest.hero.asset]).animation
+    private val look = HeroLook(manifest)
     private val shadow = manifest.sprite("shadows", "hero")
     private val sheet = manifest.playerSprite
     private val sheetAnchor = requireNotNull(manifest.assets.getValue(sheet.asset).anchor)
@@ -113,10 +113,11 @@ class RoomInteriorView(
      * [session] is null until the saved position has been read. [blocked] is true while a
      * panel is open: the walk stops and touches on the room are ignored.
      */
-    fun show(type: RoomType, actors: List<WorldHeroActor>, session: PlayerSession?, blocked: Boolean) {
+    fun show(type: RoomType, session: PlayerSession?, blocked: Boolean) {
         if (room != type) {
             halt()
             room = type
+            heroes = emptyList()
             val next = manifest.interiors.getValue(type)
             interior = next
             occluders = next.occluders.sortedBy { it.depth }
@@ -132,8 +133,15 @@ class RoomInteriorView(
             releaseJoystick()
         }
         inputBlocked = blocked
-        heroes = actors.sortedBy { it.position.y }
         refreshTarget()
+        invalidate()
+    }
+
+    /** Called on every simulation tick while somebody moves. */
+    fun setHeroes(value: List<WorldHeroActor>) {
+        val sorted = value.sortedBy { it.position.y }
+        if (heroes == sorted) return
+        heroes = sorted
         invalidate()
     }
 
@@ -180,25 +188,25 @@ class RoomInteriorView(
         val camera = camera ?: return
         val interior = interior ?: return
         val now = SystemClock.uptimeMillis()
-        val (frame, untilNextFrame) = WorldScene.frameAt(heroFrames, now)
 
         canvas.drawColor(SURROUND)
         canvas.save()
         canvas.translate(camera.offsetX, camera.offsetY)
         canvas.scale(camera.scale, camera.scale)
         canvas.drawBitmap(assets.bitmap(interior.asset), 0f, 0f, paint)
-        drawByDepth(canvas, camera, interior, frame, now)
+        drawByDepth(canvas, camera, interior, now)
+        drawActionIcons(canvas, camera)
         drawHighlight(canvas, now)
         drawPlayerMarker(canvas, camera)
         canvas.restore()
         drawJoystick(canvas, camera)
 
         removeCallbacks(nextIdleFrame)
-        if (!loop.isRunning) postDelayed(nextIdleFrame, untilNextFrame)
+        if (!loop.isRunning) postDelayed(nextIdleFrame, look.untilNextFrame(now))
     }
 
     /** Heroes, the player and the furniture, merged from the back of the room to the front. */
-    private fun drawByDepth(canvas: Canvas, camera: Camera, interior: InteriorDef, frame: Int, now: Long) {
+    private fun drawByDepth(canvas: Canvas, camera: Camera, interior: InteriorDef, now: Long) {
         val player = session
         var furniture = 0
         var hero = 0
@@ -210,7 +218,7 @@ class RoomInteriorView(
             val first = minOf(furnitureDepth, heroDepth, playerDepth)
             if (first == NONE) break
             when (first) {
-                heroDepth -> drawHero(canvas, heroes[hero++], frame)
+                heroDepth -> drawHero(canvas, heroes[hero++], now)
                 playerDepth -> {
                     drawPlayer(canvas, camera, now, paint, withShadow = true)
                     playerPending = false
@@ -240,17 +248,29 @@ class RoomInteriorView(
         canvas.drawBitmap(assets.bitmap(shadow.asset), src, dst, paint)
     }
 
-    private fun drawHero(canvas: Canvas, actor: WorldHeroActor, frame: Int) {
-        val sprite = heroFrames[frame].sprite
+    private fun drawActionIcons(canvas: Canvas, camera: Camera) {
+        for (actor in heroes) {
+            val icon = assets.actionIcons[actor.action] ?: continue
+            val x = snap(camera, actor.position.x - icon.width / 2f)
+            val y = snap(camera, actor.position.y - 33f - icon.height)
+            canvas.drawBitmap(icon, x, y, paint)
+        }
+    }
+
+    private fun drawHero(canvas: Canvas, actor: WorldHeroActor, now: Long) {
+        val sprite = look.sprite(actor, now)
         val x = actor.position.x.toFloat()
         val y = actor.position.y.toFloat()
         drawShadow(canvas, x, y)
         val area = sprite.src
         src.set(area.x, area.y, area.x + area.w, area.y + area.h)
         val left = x - sprite.anchor.x
-        val top = y - sprite.anchor.y
+        val top = y - sprite.anchor.y - look.lift(actor, now)
         dst.set(left, top, left + area.w, top + area.h)
+        canvas.save()
+        if (actor.facingLeft) canvas.scale(-1f, 1f, x, 0f)
         canvas.drawBitmap(assets.bitmap(sprite.asset), src, dst, paint)
+        canvas.restore()
     }
 
     private fun drawPlayer(canvas: Canvas, camera: Camera, now: Long, brush: Paint, withShadow: Boolean) {

@@ -56,6 +56,35 @@ class CollisionWorld(
         return true
     }
 
+    /** True when the straight walk between two points never enters an obstacle. */
+    fun isClear(from: WorldPosition, to: WorldPosition): Boolean {
+        if (!isFree(from.x, from.y) || !isFree(to.x, to.y)) return false
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        for (box in blocked) {
+            var enter = 0f
+            var leave = 1f
+            if (dx == 0f) {
+                if (from.x <= box.left || from.x >= box.right) continue
+            } else {
+                val a = (box.left - from.x) / dx
+                val b = (box.right - from.x) / dx
+                enter = maxOf(enter, minOf(a, b))
+                leave = minOf(leave, maxOf(a, b))
+            }
+            if (dy == 0f) {
+                if (from.y <= box.top || from.y >= box.bottom) continue
+            } else {
+                val a = (box.top - from.y) / dy
+                val b = (box.bottom - from.y) / dy
+                enter = maxOf(enter, minOf(a, b))
+                leave = minOf(leave, maxOf(a, b))
+            }
+            if (enter < leave) return false
+        }
+        return true
+    }
+
     /** New x after moving horizontally by [dx] from a free position. */
     fun moveX(x: Float, y: Float, dx: Float): Float {
         var target = (x + dx).coerceIn(minX, maxX)

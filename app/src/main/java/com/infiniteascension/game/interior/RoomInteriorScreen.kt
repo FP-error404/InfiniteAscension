@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import com.infiniteascension.core.application.player.PlayerSession
 import com.infiniteascension.core.domain.base.Room
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.Hero
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.ui.Accent
 import com.infiniteascension.game.ui.HeroActions
@@ -54,6 +56,8 @@ import com.infiniteascension.game.ui.hudRegion
 import com.infiniteascension.game.world.HotspotDef
 import com.infiniteascension.game.world.HudRegions
 import com.infiniteascension.game.world.WorldAssets
+import com.infiniteascension.game.world.WorldHeroActor
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 private val UiSaver = listSaver<InteriorUiState, String>(
@@ -88,6 +92,7 @@ fun RoomInteriorScreen(
     gear: HeroGear,
     actions: HeroActions,
     covered: Boolean,
+    heroActors: StateFlow<Map<HeroLocation, List<WorldHeroActor>>>,
     onOpenExpeditions: () -> Unit,
     onSelectHero: (String) -> Unit,
     onBack: () -> Unit
@@ -95,8 +100,11 @@ fun RoomInteriorScreen(
     var ui by rememberSaveable(type, stateSaver = UiSaver) { mutableStateOf(InteriorUiState()) }
     var target by remember(type) { mutableStateOf<HotspotDef?>(null) }
     val regions = remember { HudRegions() }
-    val actors = remember(assets, type, heroes) {
-        placeInside(type, heroes.orEmpty(), assets.manifest.interiors.getValue(type))
+    var roomView by remember { mutableStateOf<RoomInteriorView?>(null) }
+    // Pushed straight to the view: a walking Hero recomposes nothing.
+    LaunchedEffect(roomView, type) {
+        val view = roomView ?: return@LaunchedEffect
+        heroActors.collect { view.setHeroes(it[HeroLocation.of(type)].orEmpty()) }
     }
     val openHero: (String) -> Unit = {
         ui = ui.selectHero(it)
@@ -118,12 +126,12 @@ fun RoomInteriorScreen(
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(
-            factory = { context -> RoomInteriorView(context, assets, regions) },
+            factory = { context -> RoomInteriorView(context, assets, regions).also { roomView = it } },
             update = { view ->
                 view.onHeroTapped = openHero
                 view.onTargetChanged = { target = it }
                 view.onInteract = { interact(target?.kind) }
-                view.show(type, actors, session, ui.modal || covered)
+                view.show(type, session, ui.modal || covered)
                 // A full screen on top: do not keep animating a room nobody can see.
                 val hidden = covered || ui.rosterOpen || ui.heroId != null
                 view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE

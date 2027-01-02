@@ -4,6 +4,7 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import com.infiniteascension.core.domain.life.HeroAction
 import com.infiniteascension.core.domain.base.RoomType
 
 /** Manifest plus decoded bitmaps. Loaded once per process and then shared. */
@@ -15,6 +16,8 @@ class WorldAssets private constructor(
     /** Small pointer drawn above the player character so it is not mistaken for a Hero. */
     val playerMarker: Bitmap
 ) {
+    val actionIcons: Map<HeroAction, Bitmap> = createActionIcons(manifest.selectionColor)
+
     fun bitmap(asset: String): Bitmap = requireNotNull(bitmaps[asset]) { "Missing bitmap $asset" }
 
     companion object {
@@ -63,6 +66,18 @@ class WorldAssets private constructor(
                 colors, w + 2 * OUTLINE, h + 2 * OUTLINE, Bitmap.Config.ARGB_8888
             )
         }
+
+        /** Small signs over a Hero's head: resting, using something, training. */
+        internal fun createActionIcons(gold: Int): Map<HeroAction, Bitmap> = mapOf(
+            HeroAction.RESTING to iconOf(
+                gold,
+                listOf("kkkkkkk", "kgggggk", "kkkkgkk", "kkkgkkk", "kkgkkkk", "kgggggk", "kkkkkkk")
+            ),
+            HeroAction.INTERACTING to iconOf(gold, listOf("kkkkkkk", "kgkgkgk", "kkkkkkk")),
+            HeroAction.TRAINING to iconOf(
+                gold, listOf("kkk", "kgk", "kgk", "kgk", "kkk", "kgk", "kkk")
+            )
+        )
 
         private fun createPlayerMarker(gold: Int): Bitmap = iconOf(
             gold,

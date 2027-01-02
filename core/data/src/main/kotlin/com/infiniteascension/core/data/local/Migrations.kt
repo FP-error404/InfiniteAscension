@@ -88,3 +88,17 @@ private val VERSION_5_SQL = listOf(
     "UPDATE `heroes` SET `location` = 'EXPEDITION' WHERE `activityState` = 'EXPEDITION'",
     "UPDATE `heroes` SET `location` = 'NONE' WHERE `lifeState` = 'DEAD'"
 )
+
+/** Additive only: version 6 remembers where each Hero stands. */
+internal val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        VERSION_6_SQL.forEach(db::execSQL)
+    }
+}
+
+private val VERSION_6_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `hero_positions` (`heroId` TEXT NOT NULL, `location` TEXT NOT NULL, " +
+        "`worldX` REAL NOT NULL, `worldY` REAL NOT NULL, `facingLeft` INTEGER NOT NULL, " +
+        "PRIMARY KEY(`heroId`), FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) " +
+        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+)

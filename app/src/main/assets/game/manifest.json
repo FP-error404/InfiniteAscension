@@ -1050,6 +1050,56 @@
      ]
     }
    }
+  },
+  "hero_walk": {
+   "file": "characters/hero_walk.png",
+   "size": [
+    96,
+    32
+   ],
+   "worldSize": [
+    96,
+    32
+   ],
+   "frameSize": [
+    24,
+    32
+   ],
+   "anchor": [
+    12,
+    31
+   ],
+   "loop": true,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 24,
+     "h": 32,
+     "durationMs": 130
+    },
+    {
+     "x": 24,
+     "y": 0,
+     "w": 24,
+     "h": 32,
+     "durationMs": 130
+    },
+    {
+     "x": 48,
+     "y": 0,
+     "w": 24,
+     "h": 32,
+     "durationMs": 130
+    },
+    {
+     "x": 72,
+     "y": 0,
+     "w": 24,
+     "h": 32,
+     "durationMs": 130
+    }
+   ]
   }
  },
  "groundDecor": [

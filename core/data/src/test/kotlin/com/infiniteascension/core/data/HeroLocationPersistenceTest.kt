@@ -3,18 +3,23 @@ package com.infiniteascension.core.data
 import android.app.Application
 import com.infiniteascension.core.application.usecase.MoveHeroUseCase
 import com.infiniteascension.core.application.usecase.MoveResult
+import com.infiniteascension.core.application.usecase.SaveHeroPositionsUseCase
 import com.infiniteascension.core.application.usecase.SeedBaseRoomsUseCase
 import com.infiniteascension.core.application.usecase.SeedDevelopmentHeroUseCase
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
+import com.infiniteascension.core.data.repository.RoomHeroPositionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
 import com.infiniteascension.core.data.repository.RoomTransactionRunner
 import com.infiniteascension.core.domain.hero.HeroLocation
+import com.infiniteascension.core.domain.life.HeroPosition
+import com.infiniteascension.core.domain.player.WorldPosition
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +68,40 @@ class HeroLocationPersistenceTest {
         assertFalse(SeedDevelopmentHeroUseCase(RoomHeroRepository(database))())
 
         assertEquals(listOf(HeroLocation.BASE_WORLD), heroes().map { it.location })
+    }
+
+    private suspend fun savePosition(at: HeroLocation, x: Float) = SaveHeroPositionsUseCase(
+        RoomTransactionRunner(database), RoomHeroRepository(database), RoomHeroPositionRepository(database)
+    )(listOf(HeroPosition(SeedDevelopmentHeroUseCase.ID, at, WorldPosition(x, 250f), true)))
+
+    @Test
+    fun aStandingPlaceSurvivesReopeningAsOneRow() = runBlocking {
+        savePosition(HeroLocation.LOBBY, 210f)
+        savePosition(HeroLocation.LOBBY, 222f)
+        database.close()
+        database = GameDatabase.create(app)
+
+        assertEquals(
+            listOf(HeroPosition(SeedDevelopmentHeroUseCase.ID, HeroLocation.LOBBY, WorldPosition(222f, 250f), true)),
+            RoomHeroPositionRepository(database).all()
+        )
+    }
+
+    @Test
+    fun aPositionFromThePlaceTheHeroLeftIsNotStored() = runBlocking {
+        move(HeroLocation.BASE_WORLD)
+        savePosition(HeroLocation.LOBBY, 210f)
+
+        assertTrue(RoomHeroPositionRepository(database).all().isEmpty())
+    }
+
+    @Test
+    fun savingAHeroKeepsTheirPosition() = runBlocking {
+        savePosition(HeroLocation.LOBBY, 210f)
+        val heroesRepository = RoomHeroRepository(database)
+        heroesRepository.save(requireNotNull(heroesRepository.findById(SeedDevelopmentHeroUseCase.ID)))
+
+        assertEquals(1, RoomHeroPositionRepository(database).all().size)
     }
 
     @Test

@@ -3,10 +3,8 @@ package com.infiniteascension.game.interior
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLifeState
-import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.game.world.WorldManifest
 import com.infiniteascension.game.world.hero
-import com.infiniteascension.game.world.placeHeroes
 import java.io.File
 import java.security.MessageDigest
 import kotlin.math.abs
@@ -50,19 +48,6 @@ class InteriorContentTest {
     }
 
     @Test
-    fun aHeroIsDrawnInExactlyTheSceneTheyAreIn() {
-        HeroLocation.entries.filter { it.isAtBase }.forEach { location ->
-            val arlen = listOf(hero("arlen", HeroActivityState.AVAILABLE, location = location))
-            val outside = placeHeroes(arlen, manifest).size
-            val indoors = RoomType.entries.filter { type ->
-                placeInside(type, arlen, manifest.interiors.getValue(type)).isNotEmpty()
-            }
-            assertEquals(location.name, 1, outside + indoors.size)
-            assertEquals(location.name, listOfNotNull(location.room), indoors)
-        }
-    }
-
-    @Test
     fun theLobbyListsTheWholeRoster() {
         assertEquals(roster, rosterFor(RoomType.LOBBY, roster))
         assertEquals(heroesInside(RoomType.TRAINING, roster), rosterFor(RoomType.TRAINING, roster))
@@ -86,15 +71,5 @@ class InteriorContentTest {
         RoomType.entries.forEach {
             assertTrue(it.name, manifest.interiors.getValue(it).heroSlots.size >= 8)
         }
-    }
-
-    @Test
-    fun placementIsStableAndLimitedToTheSpots() {
-        val crowd = (100..139).map { hero("h$it", HeroActivityState.TRAINING) }
-        val interior = manifest.interiors.getValue(RoomType.TRAINING)
-        val placed = placeInside(RoomType.TRAINING, crowd, interior)
-        assertEquals(interior.heroSlots.size, placed.size)
-        assertEquals(placed, placeInside(RoomType.TRAINING, crowd.reversed(), interior))
-        assertEquals("h100", placed.first().heroId)
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,12 +36,14 @@ import com.infiniteascension.core.application.repository.BaseRepository
 import com.infiniteascension.core.application.repository.ResourceRepository
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.hero.HeroActivityState
+import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.progression.ProgressSnapshot
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import com.infiniteascension.game.expedition.ExpeditionFlow
 import com.infiniteascension.game.expedition.ExpeditionStep
 import com.infiniteascension.game.expedition.ExpeditionViewModel
 import com.infiniteascension.game.interior.RoomInteriorScreen
+import com.infiniteascension.game.life.HeroLifeViewModel
 import com.infiniteascension.game.ui.Accent
 import com.infiniteascension.game.ui.Background
 import com.infiniteascension.game.ui.BaseHud
@@ -53,7 +56,6 @@ import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PrimaryText
 import com.infiniteascension.game.world.BaseWorldView
 import com.infiniteascension.game.world.HudRegions
-import com.infiniteascension.game.world.placeHeroes
 
 class MainActivity : ComponentActivity() {
     private val heroViewModel: HeroManagementViewModel by viewModels {
@@ -67,6 +69,10 @@ class MainActivity : ComponentActivity() {
         BaseWorldViewModel.factory(
             { game.worldAssets }, game.playerRepository, game.playerStateSaver, game.interiorPositions
         )
+    }
+
+    private val heroLifeViewModel: HeroLifeViewModel by viewModels {
+        HeroLifeViewModel.factory(application as InfiniteAscensionApplication)
     }
 
     private fun applyImmersiveFullscreen() {
@@ -96,6 +102,7 @@ class MainActivity : ComponentActivity() {
                     heroModel = heroViewModel,
                     worldModel = worldViewModel,
                     expeditionModel = expeditionViewModel,
+                    lifeModel = heroLifeViewModel,
                     debugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
                 )
             }
@@ -106,10 +113,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         applyImmersiveFullscreen()
         worldViewModel.resume()
+        heroLifeViewModel.resume()
     }
 
     override fun onPause() {
         worldViewModel.pause()
+        heroLifeViewModel.pause()
         super.onPause()
     }
 
@@ -140,6 +149,7 @@ private fun InfiniteAscensionApp(
     heroModel: HeroManagementViewModel,
     worldModel: BaseWorldViewModel,
     expeditionModel: ExpeditionViewModel,
+    lifeModel: HeroLifeViewModel,
     debugBuild: Boolean
 ) {
     val wallet by resourceRepository.observeWallet().collectAsState(initial = ResourceWallet.EMPTY)
@@ -174,13 +184,21 @@ private fun InfiniteAscensionApp(
 
     BackHandler(enabled = selected != null || masterOpen, onBack = closePanels)
 
+    // Heroes only live their lives while the base or a room is on screen.
+    val baseVisible = tab == "BASE" && !covered
+    LaunchedEffect(baseVisible) { lifeModel.setVisible(baseVisible) }
+    var worldView by remember { mutableStateOf<BaseWorldView?>(null) }
+    LaunchedEffect(worldView) {
+        val view = worldView ?: return@LaunchedEffect
+        lifeModel.actors.collect { view.setHeroes(it[HeroLocation.BASE_WORLD].orEmpty()) }
+    }
+
     val assets = world.assets
     Box(modifier = Modifier.fillMaxSize().background(Background)) {
         if (assets != null) {
-            val actors = remember(assets, heroes) { placeHeroes(heroes.orEmpty(), assets.manifest) }
             // The world view stays composed under other screens, so nothing is reloaded or moved.
             AndroidView(
-                factory = { context -> BaseWorldView(context, assets, regions) },
+                factory = { context -> BaseWorldView(context, assets, regions).also { worldView = it } },
                 update = { view ->
                     view.onBuildingTapped = { type ->
                         masterOpen = false
@@ -193,7 +211,7 @@ private fun InfiniteAscensionApp(
                     }
                     view.session = world.session
                     view.setActive(tab == "BASE" && interior == null)
-                    view.update(gateRooms.associate { it.type to it.status }, selected, actors)
+                    view.update(gateRooms.associate { it.type to it.status }, selected)
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -217,6 +235,7 @@ private fun InfiniteAscensionApp(
                 gear = gear,
                 actions = heroActions,
                 covered = covered,
+                heroActors = lifeModel.actors,
                 onOpenExpeditions = expeditionModel::open,
                 onSelectHero = heroModel::select,
                 onBack = worldModel::back

@@ -28,64 +28,27 @@ internal fun hero(
     )
 }
 
-private fun inYard(id: String) = hero(id, HeroActivityState.AVAILABLE, location = HeroLocation.BASE_WORLD)
-
 class WorldHeroPlacementTest {
     private val manifest = WorldManifest.parse(File("src/main/assets/game/manifest.json").readText())
     private fun building(type: RoomType) = manifest.buildings.first { it.type == type }
-    private fun place(h: Hero) = placeHeroes(listOf(h), manifest).map { it.position }
+
+    private val yard = yardSpots(manifest, WorldCollisionData.create(manifest))
 
     @Test
-    fun onlyBaseWorldHeroesAreDrawnOutside() {
-        assertEquals(listOf(manifest.hero.pos), place(inYard("a")))
-        HeroLocation.entries.filter { it.isAtBase && it != HeroLocation.BASE_WORLD }.forEach {
-            assertTrue(it.name, place(hero("a", HeroActivityState.AVAILABLE, location = it)).isEmpty())
-        }
-        assertTrue(place(hero("a", HeroActivityState.EXPEDITION)).isEmpty())
-        assertTrue(place(hero("a", HeroActivityState.EXPEDITION, HeroLifeState.CRITICAL)).isEmpty())
-        assertTrue(place(hero("a", HeroActivityState.NONE, HeroLifeState.DEAD)).isEmpty())
-    }
-
-    @Test
-    fun placementIsDeterministicAndDoesNotOverlap() {
-        val heroes = (10..21).map { inYard("h$it") }
-        val actors = placeHeroes(heroes, manifest)
-        assertEquals(actors, placeHeroes(heroes.reversed(), manifest))
-        actors.forEachIndexed { i, a ->
-            actors.drop(i + 1).forEach { b ->
-                assertTrue(abs(a.position.x - b.position.x) >= 24 || abs(a.position.y - b.position.y) > 36)
-            }
-        }
-    }
-
-    @Test
-    fun heroesStandOnFreeVisibleGroundAndNeverOnTheSpawn() {
-        val actors = placeHeroes((100..129).map { inYard("h$it") }, manifest)
+    fun yardSpotsStartAtThePlazaAndStayOnFreeGroundAwayFromTheSpawn() {
         val world = WorldCollisionData.create(manifest)
-
-        assertTrue("the yards are too small", actors.size >= 20)
-        actors.forEachIndexed { i, actor ->
-            val at = actor.position
-            assertTrue("$at is blocked", world.isFree(at.x.toFloat(), at.y.toFloat()))
+        assertEquals(manifest.hero.pos, yard.first())
+        assertTrue("the yards are too small", yard.size >= 20)
+        yard.forEach {
+            assertTrue("$it is blocked", world.isFree(it.x.toFloat(), it.y.toFloat()))
             val spawn = manifest.playerSpawn
-            assertTrue(abs(at.x - spawn.x) >= 24 || abs(at.y - spawn.y) > 36)
-            actors.drop(i + 1).forEach { other ->
-                assertTrue(abs(at.x - other.position.x) >= 24 || abs(at.y - other.position.y) > 36)
-            }
+            assertTrue(abs(it.x - spawn.x) >= 24 || abs(it.y - spawn.y) > 36)
         }
-    }
-
-    @Test
-    fun placingHeroesNeverChangesThem() {
-        val heroes = listOf(hero("a", HeroActivityState.TRAINING), hero("b", HeroActivityState.RESTING))
-        val before = heroes.map { it.copy() }
-        placeHeroes(heroes, manifest)
-        assertEquals(before, heroes)
     }
 
     @Test
     fun tappingAHeroPicksThatHero() {
-        val actors = placeHeroes((10..13).map { inYard("h$it") }, manifest)
+        val actors = yard.take(3).mapIndexed { i, at -> WorldHeroActor("h$i", at) }
         actors.forEach {
             val hit = worldHit(manifest, actors, it.position.x.toFloat(), it.position.y - 10f)
             assertEquals(WorldHitTarget.HeroTarget(it.heroId), hit)

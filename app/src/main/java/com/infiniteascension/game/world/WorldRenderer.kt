@@ -72,6 +72,7 @@ class WorldRenderer(private val assets: WorldAssets) {
     private val lockedTinted = pixelPaint().apply { colorFilter = filter(LOCK_SATURATION, LOCK_BRIGHTNESS) }
 
     private val heroShadow = manifest.sprite("shadows", "hero")
+    private val look = HeroLook(manifest)
 
     fun setStatuses(value: Map<RoomType, RoomStatus>) {
         if (statuses == value) return
@@ -91,7 +92,7 @@ class WorldRenderer(private val assets: WorldAssets) {
         top: Float,
         right: Float,
         bottom: Float,
-        heroFrame: Sprite,
+        now: Long,
         player: PlayerPose,
         selected: RoomType?
     ) {
@@ -108,7 +109,7 @@ class WorldRenderer(private val assets: WorldAssets) {
                 drawPlayer(canvas, camera, player)
                 playerPending = false
             }
-            drawHero(canvas, camera, heroFrame, at)
+            drawHero(canvas, camera, heroes[i], now)
         }
         if (playerPending) drawPlayer(canvas, camera, player)
         // A faint copy on top keeps the player findable behind tall buildings. Over the
@@ -118,6 +119,7 @@ class WorldRenderer(private val assets: WorldAssets) {
         canvas.drawBitmap(glowLayer, 0f, 0f, screen)
         canvas.drawRect(left, top, right, bottom, vignette)
         drawMarkers(canvas, selected)
+        drawActionIcons(canvas, camera)
         if (player.visible) {
             val marker = assets.playerMarker
             val x = snap(camera, player.x - marker.width / 2f)
@@ -126,13 +128,26 @@ class WorldRenderer(private val assets: WorldAssets) {
         }
     }
 
-    private fun drawHero(canvas: Canvas, camera: Camera, frame: Sprite, at: Point) {
+    private fun drawActionIcons(canvas: Canvas, camera: Camera) {
+        for (actor in heroes) {
+            val icon = assets.actionIcons[actor.action] ?: continue
+            val x = snap(camera, actor.position.x - icon.width / 2f)
+            val y = snap(camera, actor.position.y - 33f - icon.height)
+            canvas.drawBitmap(icon, x, y, plain)
+        }
+    }
+
+    private fun drawHero(canvas: Canvas, camera: Camera, actor: WorldHeroActor, now: Long) {
+        val frame = look.sprite(actor, now)
+        val at = actor.position
         val area = frame.src
         srcActor.set(area.x, area.y, area.x + area.w, area.y + area.h)
         val left = at.x - frame.anchor.x.toFloat()
-        val top = at.y - frame.anchor.y.toFloat()
+        val top = at.y - frame.anchor.y.toFloat() - look.lift(actor, now)
         dstActor.set(left, top, left + area.w, top + area.h)
-        drawActor(canvas, camera, assets.bitmap(frame.asset), at.x.toFloat(), at.y.toFloat())
+        drawActor(
+            canvas, camera, assets.bitmap(frame.asset), at.x.toFloat(), at.y.toFloat(), actor.facingLeft
+        )
     }
 
     private fun drawPlayer(canvas: Canvas, camera: Camera, player: PlayerPose) {
@@ -157,14 +172,24 @@ class WorldRenderer(private val assets: WorldAssets) {
     }
 
     /** Draws the shadow and [srcActor] at [dstActor], then whatever stands in front. */
-    private fun drawActor(canvas: Canvas, camera: Camera, bitmap: Bitmap, feetX: Float, feetY: Float) {
+    private fun drawActor(
+        canvas: Canvas,
+        camera: Camera,
+        bitmap: Bitmap,
+        feetX: Float,
+        feetY: Float,
+        mirrored: Boolean = false
+    ) {
         val shadow = heroShadow.src
         src.set(shadow.x, shadow.y, shadow.x + shadow.w, shadow.y + shadow.h)
         val shadowLeft = snap(camera, feetX - heroShadow.anchor.x)
         val shadowTop = snap(camera, feetY - 1f - heroShadow.anchor.y)
         clip.set(shadowLeft, shadowTop, shadowLeft + shadow.w, shadowTop + shadow.h)
         canvas.drawBitmap(assets.bitmap(heroShadow.asset), src, clip, tinted)
+        canvas.save()
+        if (mirrored) canvas.scale(-1f, 1f, feetX, 0f)
         canvas.drawBitmap(bitmap, srcActor, dstActor, tinted)
+        canvas.restore()
 
         clip.union(dstActor)
         clip.bottom = max(clip.bottom, feetY + 2f)

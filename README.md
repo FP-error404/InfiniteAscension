@@ -61,6 +61,12 @@ each interior draw only the Heroes at their own location; the roster lists every
 is moved from the Hero detail screen (`MoveHeroUseCase`). Details and acceptance criteria:
 [Hero Presence v0.8](docs/HERO_PRESENCE_V0_8.md).
 
+## Living base
+
+Heroes walk, look around, use facilities, rest and pass through doors on their own. The
+behaviour is a deterministic simulation in `core:domain/life`; the views only draw it. Details:
+[Living Base World v0.9](docs/LIVING_BASE_V0_9.md).
+
 ## Controls
 
 - **Joystick (bottom left):** walk in eight directions, outside and in every room. Release to stop.
@@ -166,6 +172,7 @@ the manifest, so edit them there.
 | 3 | `MIGRATION_2_3` | `interior_player_positions`, one row per room |
 | 4 | `MIGRATION_3_4` | `hero_stats`, `hero_recovery`, `floor_progress`, `equipment_items`, `expeditions`, `expedition_members` |
 | 5 | `MIGRATION_4_5` | `heroes.location`, filled from each Hero's activity and life state |
+| 6 | `MIGRATION_5_6` | `hero_positions` |
 
 All are additive (new tables, indices or a column). There is no destructive fallback. `MigrationTest` upgrades old
 databases with the production factory and checks that the data is still there.

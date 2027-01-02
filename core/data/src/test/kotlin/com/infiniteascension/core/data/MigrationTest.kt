@@ -11,6 +11,7 @@ import com.infiniteascension.core.data.local.VERSION_4_SQL
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomExpeditionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
+import com.infiniteascension.core.data.repository.RoomHeroPositionRepository
 import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
 import com.infiniteascension.core.data.repository.RoomInventoryRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
@@ -83,7 +84,7 @@ class MigrationTest {
 
         val wallet = RoomResourceRepository(db).observeWallet().first()
         assertEquals(12_500L, wallet.balanceOf(ResourceType.GOLD))
-        assertEquals(5, db.openHelper.readableDatabase.version)
+        assertEquals(6, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -111,7 +112,7 @@ class MigrationTest {
         rooms.save(RoomType.LOBBY, PlayerBaseState(WorldPosition(5f, 6f)))
         assertEquals(WorldPosition(5f, 6f), rooms.load(RoomType.LOBBY)?.position)
         assertEquals("Astra", RoomHeroRepository(db).findById(HeroId("hero-1"))?.identity?.name)
-        assertEquals(5, db.openHelper.readableDatabase.version)
+        assertEquals(6, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -152,7 +153,7 @@ class MigrationTest {
         RoomHeroRepository(db).observeAll().first().associate { it.id.value to it.location }
 
     @Test
-    fun upgradingToVersionFiveGivesEveryHeroExactlyOneLocation() = runBlocking {
+    fun upgradingAVersionFourSaveGivesEveryHeroExactlyOneLocation() = runBlocking {
         upgradeFixtureToVersionFour("LOCKED")
         val db = GameDatabase.create(app).also { database = it }
 
@@ -167,7 +168,8 @@ class MigrationTest {
             locations(db)
         )
         assertEquals(WorldPosition(321f, 222f), RoomPlayerBaseRepository(db).load()?.position)
-        assertEquals(5, db.openHelper.readableDatabase.version)
+        assertTrue(RoomHeroPositionRepository(db).all().isEmpty())
+        assertEquals(6, db.openHelper.readableDatabase.version)
     }
 
     @Test
