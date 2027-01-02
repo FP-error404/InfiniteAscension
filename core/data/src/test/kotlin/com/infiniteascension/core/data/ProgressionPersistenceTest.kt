@@ -3,6 +3,7 @@ package com.infiniteascension.core.data
 import com.infiniteascension.core.application.usecase.AcknowledgeExpeditionUseCase
 import com.infiniteascension.core.application.usecase.ManageEquipmentUseCase
 import com.infiniteascension.core.application.usecase.PlayRoundUseCase
+import com.infiniteascension.core.application.usecase.RecordRelationshipUseCase
 import com.infiniteascension.core.application.usecase.RecoverHeroesUseCase
 import com.infiniteascension.core.application.usecase.SeedBaseRoomsUseCase
 import com.infiniteascension.core.application.usecase.SeedDevelopmentHeroUseCase
@@ -16,6 +17,7 @@ import com.infiniteascension.core.data.repository.RoomExpeditionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
 import com.infiniteascension.core.data.repository.RoomInventoryRepository
 import com.infiniteascension.core.data.repository.RoomProgressRepository
+import com.infiniteascension.core.data.repository.RoomRelationshipRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
 import com.infiniteascension.core.data.repository.RoomTransactionRunner
 import com.infiniteascension.core.domain.base.RoomStatus
@@ -53,9 +55,12 @@ class ProgressionPersistenceTest {
         val start = StartExpeditionUseCase(
             tx, heroes, expeditions, progress, inventory, clock, { 1L }, { "run-1" }
         )
-        val play = PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, rooms, clock)
+        val relationships = RecordRelationshipUseCase(tx, heroes, RoomRelationshipRepository(db), clock)
+        val play = PlayRoundUseCase(
+            tx, heroes, expeditions, progress, inventory, wallet, unlocks, rooms, relationships, clock
+        )
         val acknowledge = AcknowledgeExpeditionUseCase(tx, expeditions)
-        val recovery = RecoverHeroesUseCase(tx, heroes, progress, clock)
+        val recovery = RecoverHeroesUseCase(tx, heroes, progress, rooms, clock)
         val equipment = ManageEquipmentUseCase(tx, heroes, inventory)
     }
 

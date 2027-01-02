@@ -15,7 +15,10 @@ class SeedDevelopmentHeroUseCase(private val heroes: HeroRepository) {
         if (heroes.findById(ID) != null) return false
         heroes.save(
             Hero(
-                HeroIdentity(ID, HeroTemplateId("template-dev-starter"), "Arlen", HeroRarity.COMMON, HeroClassType.WARRIOR),
+                HeroIdentity(
+                    ID, HeroTemplateId("template-dev-starter"), "Arlen", HeroRarity.COMMON,
+                    HeroClassType.WARRIOR, TRAITS
+                ),
                 HeroProgression(),
                 HeroCondition(
                     currentHp = ClassProfile.of(HeroClassType.WARRIOR).baseHp,
@@ -28,5 +31,6 @@ class SeedDevelopmentHeroUseCase(private val heroes: HeroRepository) {
 
     companion object {
         val ID = HeroId("hero-dev-starter-001")
+        val TRAITS = setOf(PersonalityTrait.BRAVE, PersonalityTrait.DISCIPLINED)
     }
 }

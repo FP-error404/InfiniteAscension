@@ -1,11 +1,11 @@
-# Patch M2: Living Base World (database 5 -> 6)
+# Patch M3: Hero Life Simulation (database 6 -> 7)
 
-Diterapkan di atas proyek yang sudah memakai patch M1.
+Diterapkan di atas source M2 yang sudah hijau di GitHub Actions.
 
 ## Cara menerapkan
-1. Commit dulu perbaikan M1 yang sudah hijau, lalu buat branch baru (misalnya feature/living-base-m2).
+1. Buat branch baru, misalnya `feature/hero-life-m3`.
 2. Di root proyek:
-   `unzip -o InfiniteAscension-M2-patch.zip -x README-PATCH.md`
+   `unzip -o InfiniteAscension-M3-patch.zip -x README-PATCH.md`
    Tidak ada file yang dihapus.
 3. Jalankan:
 
@@ -13,14 +13,28 @@ Diterapkan di atas proyek yang sudah memakai patch M1.
        ./gradlew :app:assembleDebug
 
 ## Perhatian
-- `GameDatabaseTest.kt` ikut ditimpa (sekarang mengharapkan versi 6). Kalau perbaikan M1-mu di file
-  itu mengubah hal lain selain angka versi, bandingkan dulu dengan `git diff`.
-- Database naik ke versi 6. Jangan pasang lagi APK lama di atasnya.
+- Database naik ke versi 7 (dua tabel baru, tabel lama tidak disentuh). Jangan pasang lagi APK lama
+  di atasnya.
+- CI sekarang memeriksa `core/data/schemas/.../7.json`.
+- `ExpeditionFlowTest`, `ProgressionPersistenceTest`, `MigrationTest`, `GameDatabaseTest` ikut
+  ditimpa (konstruktor dan versi database baru).
 
 ## Status verifikasi
-Belum dikompilasi dan tes Kotlin belum dijalankan. Yang dicek: SQL migrasi di SQLite, navigasi
-lantai lewat tiruan Python dari PathFinder terhadap manifest asli, frame jalan secara visual,
-`git diff --check`, dan review manual.
+Gradle Android tidak bisa dijalankan di lingkungan pembuatan patch (Google Maven dan Maven Central
+diblokir). **APK belum dibangun.**
+
+| Yang diperiksa | Hasil |
+| --- | --- |
+| Test `core:common`, `core:domain`, `core:application` (kotlinc 2.2.21, coroutines 1.8.0; project 1.10.2) | 164 lulus |
+| Test JVM modul `app` (view Android diganti stub) | 77 lulus |
+| Type-check `core:data` main + test, dan file app yang diubah, terhadap stub Android/Compose/Room | tanpa error |
+| Aturan `@Composable` (checker plugin Compose, runtime stub; backend plugin tidak bisa jalan) | tanpa error |
+| SQL migrasi 1 -> 7 di SQLite asli; data dan tabel v6 tidak berubah | lulus |
+| 33 `@Query` DAO terhadap skema v7 | valid |
+| Test Robolectric `core:data` (termasuk `LifeSimulationPersistenceTest`) | **belum dijalankan** |
+| KSP/Room, compiler Compose, lint, uji di perangkat | **belum dijalankan** |
+
+Stub bukan API asli, jadi CI tetap menjadi penentu.
 
 ## File (A = baru, M = diubah)
 
@@ -28,39 +42,56 @@ lantai lewat tiruan Python dari PathFinder terhadap manifest asli, frame jalan s
 M	.github/workflows/android.yml
 M	PATCH-INSTRUCTIONS.md
 M	README.md
-A	app/src/main/assets/game/characters/hero_walk.png
-M	app/src/main/assets/game/manifest.json
 M	app/src/main/java/com/infiniteascension/game/InfiniteAscensionApplication.kt
 M	app/src/main/java/com/infiniteascension/game/MainActivity.kt
-M	app/src/main/java/com/infiniteascension/game/interior/InteriorContent.kt
+M	app/src/main/java/com/infiniteascension/game/expedition/ExpeditionViewModel.kt
+M	app/src/main/java/com/infiniteascension/game/expedition/PreparationScreen.kt
+M	app/src/main/java/com/infiniteascension/game/interior/InteriorPanels.kt
 M	app/src/main/java/com/infiniteascension/game/interior/RoomInteriorScreen.kt
-M	app/src/main/java/com/infiniteascension/game/interior/RoomInteriorView.kt
-A	app/src/main/java/com/infiniteascension/game/life/HeroLifeViewModel.kt
-A	app/src/main/java/com/infiniteascension/game/life/HeroScenes.kt
-M	app/src/main/java/com/infiniteascension/game/world/BaseWorldView.kt
-A	app/src/main/java/com/infiniteascension/game/world/HeroLook.kt
-M	app/src/main/java/com/infiniteascension/game/world/WorldAssets.kt
-M	app/src/main/java/com/infiniteascension/game/world/WorldHeroes.kt
-M	app/src/main/java/com/infiniteascension/game/world/WorldRenderer.kt
-M	app/src/test/java/com/infiniteascension/game/interior/InteriorContentTest.kt
-A	app/src/test/java/com/infiniteascension/game/life/HeroScenesTest.kt
-M	app/src/test/java/com/infiniteascension/game/world/WorldHeroPlacementTest.kt
-A	core/application/src/main/kotlin/com/infiniteascension/core/application/repository/HeroPositionRepository.kt
-A	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/SaveHeroPositionsUseCase.kt
+M	app/src/main/java/com/infiniteascension/game/life/HeroLifeViewModel.kt
+M	app/src/main/java/com/infiniteascension/game/ui/HeroManagementViewModel.kt
+M	app/src/main/java/com/infiniteascension/game/ui/HeroScreens.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/life/AmbientEngine.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/life/ConditionCoordinator.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/repository/RelationshipRepository.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/repository/TrainingRepository.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/ForcedRest.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/GrantStarterTraitsUseCase.kt
+M	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/LeaveExpeditionUseCases.kt
+M	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/MoveHeroUseCase.kt
+M	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/PlayRoundUseCase.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/RecordRelationshipUseCase.kt
+M	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/RecoverHeroesUseCase.kt
+M	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/SeedDevelopmentHeroUseCase.kt
+M	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/StartExpeditionUseCase.kt
+A	core/application/src/main/kotlin/com/infiniteascension/core/application/usecase/TrainingUseCase.kt
+A	core/application/src/test/kotlin/com/infiniteascension/core/application/life/AmbientEngineTest.kt
+A	core/application/src/test/kotlin/com/infiniteascension/core/application/life/ConditionCoordinatorTest.kt
+M	core/application/src/test/kotlin/com/infiniteascension/core/application/usecase/ExpeditionFlowTest.kt
+A	core/application/src/test/kotlin/com/infiniteascension/core/application/usecase/Fakes.kt
+A	core/application/src/test/kotlin/com/infiniteascension/core/application/usecase/RecoveryTest.kt
+A	core/application/src/test/kotlin/com/infiniteascension/core/application/usecase/RelationshipUseCaseTest.kt
+A	core/application/src/test/kotlin/com/infiniteascension/core/application/usecase/TrainingUseCaseTest.kt
 M	core/data/src/main/kotlin/com/infiniteascension/core/data/local/GameDatabase.kt
 M	core/data/src/main/kotlin/com/infiniteascension/core/data/local/Migrations.kt
-A	core/data/src/main/kotlin/com/infiniteascension/core/data/local/dao/HeroPositionDao.kt
-A	core/data/src/main/kotlin/com/infiniteascension/core/data/local/entity/HeroPositionEntity.kt
-A	core/data/src/main/kotlin/com/infiniteascension/core/data/repository/RoomHeroPositionRepository.kt
+A	core/data/src/main/kotlin/com/infiniteascension/core/data/local/dao/RelationshipDao.kt
+A	core/data/src/main/kotlin/com/infiniteascension/core/data/local/dao/TrainingDao.kt
+A	core/data/src/main/kotlin/com/infiniteascension/core/data/local/entity/LifeEntities.kt
+A	core/data/src/main/kotlin/com/infiniteascension/core/data/repository/RoomRelationshipRepository.kt
+A	core/data/src/main/kotlin/com/infiniteascension/core/data/repository/RoomTrainingRepository.kt
 M	core/data/src/test/kotlin/com/infiniteascension/core/data/GameDatabaseTest.kt
-M	core/data/src/test/kotlin/com/infiniteascension/core/data/HeroLocationPersistenceTest.kt
+A	core/data/src/test/kotlin/com/infiniteascension/core/data/LifeSimulationPersistenceTest.kt
 M	core/data/src/test/kotlin/com/infiniteascension/core/data/MigrationTest.kt
-A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/AmbientModel.kt
-A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/AmbientSimulation.kt
-A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/PathFinder.kt
-A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/Temperament.kt
-M	core/domain/src/main/kotlin/com/infiniteascension/core/domain/world/CollisionWorld.kt
-A	core/domain/src/test/kotlin/com/infiniteascension/core/domain/life/AmbientSimulationTest.kt
-A	docs/LIVING_BASE_V0_9.md
-A	tools/art/generate_hero_walk.py
+M	core/data/src/test/kotlin/com/infiniteascension/core/data/ProgressionPersistenceTest.kt
+A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/condition/Condition.kt
+M	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/AmbientModel.kt
+M	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/AmbientSimulation.kt
+M	core/domain/src/main/kotlin/com/infiniteascension/core/domain/life/Temperament.kt
+A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/relationship/Relationship.kt
+A	core/domain/src/main/kotlin/com/infiniteascension/core/domain/training/Training.kt
+A	core/domain/src/test/kotlin/com/infiniteascension/core/domain/condition/ConditionTest.kt
+A	core/domain/src/test/kotlin/com/infiniteascension/core/domain/relationship/RelationshipTest.kt
+A	core/domain/src/test/kotlin/com/infiniteascension/core/domain/training/TrainingTest.kt
+A	docs/HERO_LIFE_M3.md
+M	README-PATCH.md
 ```

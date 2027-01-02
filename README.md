@@ -4,6 +4,7 @@ Native Android 2D base-management, gacha RPG and dungeon-survival game.
 Current milestone: [Gameplay Expansion v0.7](docs/GAMEPLAY_EXPANSION_V0_7.md) (app version 0.7.0),
 built on [Interior Gameplay v1.1](docs/INTERIOR_GAMEPLAY_V1_1.md) and
 [Playable Base World v1.0](docs/PLAYABLE_BASE_WORLD_V1.md).
+Hero condition, training and relationships are described in [Hero Life M3](docs/HERO_LIFE_M3.md).
 
 Gameplay loop: Lobby → reception desk → mission → preparation → Floor 01 battle → reward →
 Lobby. Winning levels the Hero and opens the Training Room.
@@ -173,6 +174,7 @@ the manifest, so edit them there.
 | 4 | `MIGRATION_3_4` | `hero_stats`, `hero_recovery`, `floor_progress`, `equipment_items`, `expeditions`, `expedition_members` |
 | 5 | `MIGRATION_4_5` | `heroes.location`, filled from each Hero's activity and life state |
 | 6 | `MIGRATION_5_6` | `hero_positions` |
+| 7 | `MIGRATION_6_7` | `hero_training`, `hero_relationships` |
 
 All are additive (new tables, indices or a column). There is no destructive fallback. `MigrationTest` upgrades old
 databases with the production factory and checks that the data is still there.

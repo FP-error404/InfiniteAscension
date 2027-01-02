@@ -40,7 +40,7 @@ class AmbientSimulation(
                 val condition = conditionOf(hero)
                 if (walker.condition != condition) walker.interrupt()
                 walker.condition = condition
-                walker.temperament = Temperament.of(hero.identity.personalityTraits)
+                walker.temperament = temperamentOf(hero)
             }
         }
     }
@@ -92,7 +92,7 @@ class AmbientSimulation(
             WorldPosition(0f, 0f),
             Random(seed * 31 + hero.id.value.hashCode()),
             conditionOf(hero),
-            Temperament.of(hero.identity.personalityTraits)
+            temperamentOf(hero)
         )
         val memory = remembered.remove(hero.id.value)?.takeIf {
             it.location == hero.location &&
@@ -206,11 +206,12 @@ class AmbientSimulation(
         val dy = target.y - walker.position.y
         val length = sqrt(dx * dx + dy * dy)
         if (abs(dx) > 0.5f) walker.facingLeft = dx < 0f
-        if (length <= AmbientRules.WALK_PER_TICK) {
+        val stride = AmbientRules.WALK_PER_TICK * walker.temperament.pace
+        if (length <= stride) {
             walker.position = target
             walker.path.removeFirst()
         } else {
-            val share = AmbientRules.WALK_PER_TICK / length
+            val share = stride / length
             walker.position = WorldPosition(walker.position.x + dx * share, walker.position.y + dy * share)
         }
     }
@@ -223,7 +224,7 @@ class AmbientSimulation(
         }
         walker.action = HeroAction.IDLE
         walker.ticksLeft = DOOR_WAIT_SECONDS * AmbientRules.TICKS_PER_SECOND
-        if (destination in open) requests += TravelRequest(walker.id, destination)
+        if (destination in open) requests += TravelRequest(walker.id, destination, walker.location)
     }
 
     private fun act(walker: Walker, action: HeroAction) {
@@ -271,6 +272,8 @@ class AmbientSimulation(
             .map { (dx, dy) -> WorldPosition(door.x + dx, door.y + dy) }
             .firstOrNull { scene.collision.isFree(it.x, it.y) && isVacant(walker, it) }
             ?: scene.collision.nearestFree(door)
+
+    private fun temperamentOf(hero: Hero) = Temperament.of(hero.identity.personalityTraits).under(hero)
 
     private fun conditionOf(hero: Hero): Condition = when {
         hero.activityState == HeroActivityState.TRAINING -> Condition.TRAINING

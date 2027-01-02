@@ -5,6 +5,7 @@ import com.infiniteascension.core.application.repository.ExpeditionRepository
 import com.infiniteascension.core.application.repository.HeroRepository
 import com.infiniteascension.core.application.repository.InventoryRepository
 import com.infiniteascension.core.application.repository.ProgressRepository
+import com.infiniteascension.core.application.repository.RelationshipRepository
 import com.infiniteascension.core.application.repository.ResourceRepository
 import com.infiniteascension.core.application.repository.TransactionRunner
 import com.infiniteascension.core.common.ExpeditionId
@@ -24,6 +25,8 @@ import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLifeState
 import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.progression.FloorRecord
+import com.infiniteascension.core.domain.relationship.HeroPair
+import com.infiniteascension.core.domain.relationship.Relationship
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
 import kotlinx.coroutines.flow.flowOf
@@ -36,6 +39,13 @@ import org.junit.Before
 import org.junit.Test
 
 class ExpeditionFlowTest {
+    /** One Hero has nobody to relate to, so nothing may ever be stored. */
+    private object NoRelationships : RelationshipRepository {
+        override suspend fun find(pair: HeroPair): Relationship? = null
+        override suspend fun save(relationship: Relationship) = error("no pair exists")
+        override fun observeAll() = flowOf(emptyList<Relationship>())
+    }
+
     /** Every write made by a use case must happen inside a transaction. */
     private class Tx : TransactionRunner {
         var depth = 0
@@ -128,10 +138,13 @@ class ExpeditionFlowTest {
     private val start = StartExpeditionUseCase(
         tx, heroes, expeditions, progress, inventory, { now }, { seed }, { "run-${++ids}" }
     )
-    private val play = PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, rooms, { now })
-    private val retreat = RetreatExpeditionUseCase(tx, heroes, expeditions, rooms)
+    private val relationships = RecordRelationshipUseCase(tx, heroes, NoRelationships, { now })
+    private val play =
+        PlayRoundUseCase(tx, heroes, expeditions, progress, inventory, wallet, unlocks, rooms, relationships, { now })
+    private val retreat =
+        RetreatExpeditionUseCase(tx, heroes, expeditions, rooms, progress, relationships, { now })
     private val acknowledge = AcknowledgeExpeditionUseCase(tx, expeditions)
-    private val recovery = RecoverHeroesUseCase(tx, heroes, progress, { now })
+    private val recovery = RecoverHeroesUseCase(tx, heroes, progress, rooms, { now })
     private val equipment = ManageEquipmentUseCase(tx, heroes, inventory)
     private val move = MoveHeroUseCase(tx, heroes, rooms)
     private val floor = FloorCatalog.FLOOR_01.id

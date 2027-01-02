@@ -1,6 +1,7 @@
 package com.infiniteascension.core.domain.life
 
 import com.infiniteascension.core.common.HeroId
+import com.infiniteascension.core.domain.condition.ConditionRules
 import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.player.WorldPosition
 import com.infiniteascension.core.domain.world.CollisionWorld
@@ -37,13 +38,13 @@ data class HeroPosition(
     val facingLeft: Boolean
 )
 
-/** The simulation asks; only a use case may actually move a Hero. */
-data class TravelRequest(val heroId: HeroId, val destination: HeroLocation)
+/** The simulation asks; only a use case may actually move a Hero, and only from [origin]. */
+data class TravelRequest(val heroId: HeroId, val destination: HeroLocation, val origin: HeroLocation)
 
 object AmbientRules {
     const val TICKS_PER_SECOND = 30
     const val WALK_PER_TICK = 1f
-    const val EXHAUSTED_FATIGUE = 70
+    const val EXHAUSTED_FATIGUE = ConditionRules.EXHAUSTED_FATIGUE
     const val PLAYER_CHOICE_SECONDS = 180
     const val SPACE_X = 24f
     const val SPACE_Y = 36f

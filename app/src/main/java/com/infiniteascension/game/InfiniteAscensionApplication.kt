@@ -1,15 +1,22 @@
 package com.infiniteascension.game
 
+import android.app.Activity
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.os.Bundle
 import android.util.Log
+import com.infiniteascension.core.application.life.ConditionCoordinator
+import com.infiniteascension.core.application.life.nextConditionDeadline
 import com.infiniteascension.core.application.player.InteriorPositionStore
 import com.infiniteascension.core.application.player.PlayerStateSaver
+import com.infiniteascension.core.application.usecase.GrantStarterTraitsUseCase
+import com.infiniteascension.core.application.usecase.RecordRelationshipUseCase
 import com.infiniteascension.core.application.usecase.RecoverHeroesUseCase
 import com.infiniteascension.core.application.usecase.SaveHeroPositionsUseCase
 import com.infiniteascension.core.application.usecase.SeedBaseRoomsUseCase
 import com.infiniteascension.core.application.usecase.SeedDevelopmentHeroUseCase
 import com.infiniteascension.core.application.usecase.SyncFacilityUnlocksUseCase
+import com.infiniteascension.core.application.usecase.TrainingUseCase
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomExpeditionRepository
@@ -19,7 +26,9 @@ import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
 import com.infiniteascension.core.data.repository.RoomInventoryRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
 import com.infiniteascension.core.data.repository.RoomProgressRepository
+import com.infiniteascension.core.data.repository.RoomRelationshipRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
+import com.infiniteascension.core.data.repository.RoomTrainingRepository
 import com.infiniteascension.core.data.repository.RoomTransactionRunner
 import com.infiniteascension.core.domain.life.HeroPosition
 import com.infiniteascension.core.domain.resource.ResourceType
@@ -46,8 +55,36 @@ class InfiniteAscensionApplication : Application() {
     val facilityUnlocks: SyncFacilityUnlocksUseCase by lazy {
         SyncFacilityUnlocksUseCase(transaction, baseRepository, progressRepository)
     }
+    val trainingRepository: RoomTrainingRepository by lazy { RoomTrainingRepository(database) }
+    val relationshipRepository: RoomRelationshipRepository by lazy { RoomRelationshipRepository(database) }
+    val relationships: RecordRelationshipUseCase by lazy {
+        RecordRelationshipUseCase(transaction, heroRepository, relationshipRepository, System::currentTimeMillis)
+    }
     val recovery: RecoverHeroesUseCase by lazy {
-        RecoverHeroesUseCase(transaction, heroRepository, progressRepository, System::currentTimeMillis)
+        RecoverHeroesUseCase(
+            transaction, heroRepository, progressRepository, baseRepository, System::currentTimeMillis
+        )
+    }
+    val training: TrainingUseCase by lazy {
+        TrainingUseCase(
+            transaction, heroRepository, baseRepository, trainingRepository, progressRepository,
+            relationships, System::currentTimeMillis
+        )
+    }
+
+    /** Finishes rests and training for the whole process, whichever screen is open. */
+    private val conditions: ConditionCoordinator by lazy {
+        ConditionCoordinator(
+            deadlines = nextConditionDeadline(progressRepository, trainingRepository),
+            resolve = {
+                // Training first: finishing it can send a spent Hero straight to rest.
+                training.resolve()
+                recovery.resolve()
+            },
+            sharedTime = relationships::sharedTime,
+            clock = System::currentTimeMillis,
+            onError = { Log.e("HeroLife", "Conditions not resolved", it) }
+        )
     }
     val playerRepository: RoomPlayerBaseRepository by lazy { RoomPlayerBaseRepository(database) }
 
@@ -80,14 +117,39 @@ class InfiniteAscensionApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val debug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        // In order, because unlocks and recovery read what the first steps create.
+        watchForeground()
+        // In order, because unlocks and the coordinator read what the first steps create.
         scope.launch {
             step { SeedBaseRoomsUseCase(baseRepository)() }
             if (debug) step { seedDevelopmentResources() }
             step { SeedDevelopmentHeroUseCase(heroRepository)() }
+            // Saves made before personality existed get the starter's traits once.
+            step { GrantStarterTraitsUseCase(transaction, heroRepository)() }
             step { facilityUnlocks() }
-            step { recovery.resolve() }
+            // Never returns; it resolves as soon as the app is in front.
+            step { conditions.run() }
         }
+    }
+
+    /** In front while any activity is started, so coming back resolves what ended meanwhile. */
+    private fun watchForeground() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+
+            override fun onActivityStarted(activity: Activity) {
+                if (++started == 1) conditions.setForeground(true)
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (--started == 0) conditions.setForeground(false)
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     private suspend fun step(block: suspend () -> Unit) {

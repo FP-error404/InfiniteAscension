@@ -163,7 +163,8 @@ private fun InfiniteAscensionApp(
     val covered = expedition.step != ExpeditionStep.CLOSED
     val heroActions = remember(heroModel) {
         HeroActions(
-            heroModel::equip, heroModel::unequip, heroModel::rest, heroModel::resolveRecoveries, heroModel::move
+            heroModel::equip, heroModel::unequip, heroModel::rest, heroModel::move,
+            heroModel::startTraining, heroModel::stopTraining
         )
     }
     val world by worldModel.state.collectAsState()

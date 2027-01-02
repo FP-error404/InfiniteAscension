@@ -185,7 +185,7 @@ fun RoomInteriorScreen(
                     .padding(top = 52.dp)
                     .width(panelWidth)
                     .hudRegion(regions, "panel")
-                InteractionPanel(dialog, room, heroes, wallet, gear, place, openHero) { ui = ui.close() }
+                InteractionPanel(dialog, room, heroes, wallet, gear, actions, place, openHero) { ui = ui.close() }
             }
         }
         if (ui.rosterOpen || ui.heroId != null) {

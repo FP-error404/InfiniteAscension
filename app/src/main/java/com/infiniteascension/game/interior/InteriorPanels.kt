@@ -23,13 +23,26 @@ import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.Hero
 import com.infiniteascension.core.domain.resource.ResourceType
 import com.infiniteascension.core.domain.resource.ResourceWallet
+import com.infiniteascension.core.domain.hero.HeroActivityState
+import com.infiniteascension.core.domain.hero.HeroLifeState
+import com.infiniteascension.core.domain.training.TrainingProgram
+import com.infiniteascension.core.domain.training.trainingBlock
+import com.infiniteascension.core.domain.training.trainingExperience
+import com.infiniteascension.core.domain.training.trainingFatigue
 import com.infiniteascension.game.ui.Accent
+import com.infiniteascension.game.ui.Gold
+import com.infiniteascension.game.ui.Health
+import com.infiniteascension.game.ui.HeroActions
 import com.infiniteascension.game.ui.HeroGear
 import com.infiniteascension.game.ui.Muted
 import com.infiniteascension.game.ui.Panel
 import com.infiniteascension.game.ui.PanelRaised
 import com.infiniteascension.game.ui.PrimaryText
+import com.infiniteascension.game.ui.StatBar
+import com.infiniteascension.game.ui.blockText
+import com.infiniteascension.game.ui.countdownClock
 import com.infiniteascension.game.ui.locationLabel
+import com.infiniteascension.game.ui.secondsLeft
 import java.util.Locale
 
 /** What one object really knows. Systems that do not exist yet offer no controls. */
@@ -40,6 +53,7 @@ internal fun InteractionPanel(
     heroes: List<Hero>?,
     wallet: ResourceWallet,
     gear: HeroGear,
+    actions: HeroActions,
     modifier: Modifier,
     onSelectHero: (String) -> Unit,
     onClose: () -> Unit
@@ -51,7 +65,7 @@ internal fun InteractionPanel(
             HotspotKind.ROSTER_BOARD -> HeroList(heroes, "No heroes in your roster yet.", onSelectHero)
             HotspotKind.TRAINING_DUMMY -> {
                 FacilityFacts(room)
-                Note("Practice dummies. Training drills are not designed yet, so none can be started.")
+                TrainingList(heroes, gear, actions)
             }
             HotspotKind.TRAINING_AREA -> HeroList(
                 heroes?.let { heroesInside(RoomType.TRAINING, it) }, "No hero is here.", onSelectHero
@@ -154,6 +168,54 @@ private fun HeroList(heroes: List<Hero>?, emptyText: String, onSelectHero: (Stri
                     "HP ${hero.condition.currentHp}/${hero.condition.maxHp}, fatigue ${hero.condition.fatigue}",
                     color = Muted, fontSize = 10.sp
                 )
+            }
+        }
+    }
+}
+
+/** Starts and stops training. The rules are checked again by the use case when tapped. */
+@Composable
+private fun TrainingList(heroes: List<Hero>?, gear: HeroGear, actions: HeroActions) {
+    val now = countdownClock(gear.training.isNotEmpty())
+    if (heroes == null) {
+        Note("Loading heroes…")
+        return
+    }
+    gear.trainingNotice?.let { Text(it, color = Health, fontSize = 11.sp) }
+    val living = heroes.filter { it.lifeState != HeroLifeState.DEAD }
+    if (living.isEmpty()) Note("No hero can train.")
+    living.forEach { hero ->
+        Surface(Modifier.fillMaxWidth(), color = PanelRaised, shape = RoundedCornerShape(7.dp)) {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "${hero.identity.name}, Lv ${hero.progression.level}",
+                    color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Fatigue ${hero.condition.fatigue}  Stress ${hero.condition.stress}",
+                    color = Muted, fontSize = 10.sp
+                )
+                val session = gear.training[hero.id]
+                if (session != null && hero.activityState == HeroActivityState.TRAINING) {
+                    Text(
+                        "${session.program.title}: ${secondsLeft(session.endsAtEpochMs, now)} s left",
+                        color = Gold, fontSize = 11.sp
+                    )
+                    StatBar(session.progress(now), Gold, Modifier.fillMaxWidth())
+                    GameButton("STOP (no EXP)", Modifier.fillMaxWidth()) { actions.stopTraining(hero.id.value) }
+                } else {
+                    val blocks = TrainingProgram.entries.associateWith { hero.trainingBlock(it) }
+                    TrainingProgram.entries.filter { blocks[it] == null }.forEach { program ->
+                        val traits = hero.identity.personalityTraits
+                        val experience = trainingExperience(program, traits, hero.condition.stress)
+                        GameButton(
+                            "${program.title.uppercase(Locale.US)}, ${program.durationMs / 60_000L} MIN\n" +
+                                "+$experience EXP, +${trainingFatigue(program, traits)} FATIGUE",
+                            Modifier.fillMaxWidth()
+                        ) { actions.startTraining(hero.id.value, program) }
+                    }
+                    blocks.values.filterNotNull().distinct().forEach { Note(blockText(it)) }
+                }
             }
         }
     }

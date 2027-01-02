@@ -9,6 +9,8 @@ import com.infiniteascension.core.data.local.dao.BaseRoomDao
 import com.infiniteascension.core.data.local.dao.ExpeditionDao
 import com.infiniteascension.core.data.local.dao.InventoryDao
 import com.infiniteascension.core.data.local.dao.ProgressDao
+import com.infiniteascension.core.data.local.dao.RelationshipDao
+import com.infiniteascension.core.data.local.dao.TrainingDao
 import com.infiniteascension.core.data.local.dao.HeroDao
 import com.infiniteascension.core.data.local.dao.HeroPositionDao
 import com.infiniteascension.core.data.local.dao.InteriorPositionDao
@@ -20,6 +22,8 @@ import com.infiniteascension.core.data.local.entity.ExpeditionEntity
 import com.infiniteascension.core.data.local.entity.ExpeditionMemberEntity
 import com.infiniteascension.core.data.local.entity.FloorProgressEntity
 import com.infiniteascension.core.data.local.entity.HeroRecoveryEntity
+import com.infiniteascension.core.data.local.entity.HeroRelationshipEntity
+import com.infiniteascension.core.data.local.entity.HeroTrainingEntity
 import com.infiniteascension.core.data.local.entity.HeroStatsEntity
 import com.infiniteascension.core.data.local.entity.HeroEntity
 import com.infiniteascension.core.data.local.entity.HeroPositionEntity
@@ -44,9 +48,11 @@ import com.infiniteascension.core.data.local.entity.ResourceBalanceEntity
         EquipmentEntity::class,
         ExpeditionEntity::class,
         ExpeditionMemberEntity::class,
-        HeroPositionEntity::class
+        HeroPositionEntity::class,
+        HeroTrainingEntity::class,
+        HeroRelationshipEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class GameDatabase : RoomDatabase() {
@@ -59,6 +65,8 @@ abstract class GameDatabase : RoomDatabase() {
     abstract fun inventoryDao(): InventoryDao
     abstract fun expeditionDao(): ExpeditionDao
     abstract fun heroPositionDao(): HeroPositionDao
+    abstract fun trainingDao(): TrainingDao
+    abstract fun relationshipDao(): RelationshipDao
 
     companion object {
         const val DATABASE_NAME = "infinite_ascension.db"
@@ -90,6 +98,11 @@ abstract class GameDatabase : RoomDatabase() {
                 context.applicationContext,
                 GameDatabase::class.java,
                 DATABASE_NAME
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).addCallback(invariantsCallback()).build()
+            )
+                .addMigrations(
+                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+                )
+                .addCallback(invariantsCallback())
+                .build()
     }
 }

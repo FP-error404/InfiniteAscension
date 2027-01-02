@@ -79,7 +79,7 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
-private val VERSION_5_SQL = listOf(
+internal val VERSION_5_SQL = listOf(
     "ALTER TABLE `heroes` ADD COLUMN `location` TEXT NOT NULL DEFAULT 'LOBBY'",
     "UPDATE `heroes` SET `location` = 'TRAINING_ROOM' WHERE `activityState` = 'TRAINING'",
     "UPDATE `heroes` SET `location` = 'RECREATION_ROOM' WHERE `activityState` = 'RESTING' " +
@@ -96,9 +96,28 @@ internal val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
-private val VERSION_6_SQL = listOf(
+internal val VERSION_6_SQL = listOf(
     "CREATE TABLE IF NOT EXISTS `hero_positions` (`heroId` TEXT NOT NULL, `location` TEXT NOT NULL, " +
         "`worldX` REAL NOT NULL, `worldY` REAL NOT NULL, `facingLeft` INTEGER NOT NULL, " +
         "PRIMARY KEY(`heroId`), FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) " +
         "ON UPDATE NO ACTION ON DELETE CASCADE )"
+)
+
+/** Additive only: version 7 adds training sessions and relationships between Heroes. */
+internal val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        VERSION_7_SQL.forEach(db::execSQL)
+    }
+}
+
+internal val VERSION_7_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `hero_training` (`heroId` TEXT NOT NULL, `program` TEXT NOT NULL, " +
+        "`startedAt` INTEGER NOT NULL, `endsAt` INTEGER NOT NULL, PRIMARY KEY(`heroId`), " +
+        "FOREIGN KEY(`heroId`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE TABLE IF NOT EXISTS `hero_relationships` (`heroA` TEXT NOT NULL, `heroB` TEXT NOT NULL, " +
+        "`friendship` INTEGER NOT NULL, `trust` INTEGER NOT NULL, `respect` INTEGER NOT NULL, " +
+        "`rivalry` INTEGER NOT NULL, `lastSharedTimeAt` INTEGER, PRIMARY KEY(`heroA`, `heroB`), " +
+        "FOREIGN KEY(`heroA`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+        "FOREIGN KEY(`heroB`) REFERENCES `heroes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_hero_relationships_heroB` ON `hero_relationships` (`heroB`)"
 )

@@ -20,15 +20,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infiniteascension.core.application.usecase.RecoverHeroesUseCase
 import com.infiniteascension.core.common.HeroId
+import com.infiniteascension.core.domain.condition.ConditionEvent
+import com.infiniteascension.core.domain.condition.ConditionRules
+import com.infiniteascension.core.domain.condition.canStartRest
+import com.infiniteascension.core.domain.condition.conditionChange
 import com.infiniteascension.core.domain.equipment.EquipmentSlot
 import com.infiniteascension.core.domain.equipment.OwnedEquipment
 import com.infiniteascension.core.domain.equipment.effectiveStats
@@ -38,7 +42,12 @@ import com.infiniteascension.core.domain.hero.HeroLifeState
 import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.hero.HeroStatus
 import com.infiniteascension.core.domain.hero.LevelCurve
+import com.infiniteascension.core.domain.hero.PersonalityTrait
 import com.infiniteascension.core.domain.hero.status
+import com.infiniteascension.core.domain.relationship.Relationship
+import com.infiniteascension.core.domain.training.TrainingBlock
+import com.infiniteascension.core.domain.training.TrainingProgram
+import com.infiniteascension.core.domain.training.TrainingSession
 import com.infiniteascension.game.interior.GameButton
 import com.infiniteascension.game.world.WorldAssets
 import kotlinx.coroutines.delay
@@ -72,27 +81,61 @@ data class HeroGear(
     /** Hero to the moment its rest ends. */
     val recoveries: Map<HeroId, Long> = emptyMap(),
     /** Places in the base an idle Hero can be sent to: the yard and every open room. */
-    val destinations: List<HeroLocation> = emptyList()
+    val destinations: List<HeroLocation> = emptyList(),
+    val training: Map<HeroId, TrainingSession> = emptyMap(),
+    val relationships: List<Relationship> = emptyList(),
+    /** Why the last training order was refused. */
+    val trainingNotice: String? = null
 ) {
     fun statusOf(hero: Hero): HeroStatus = hero.status(hero.id in recoveries)
 }
 
 /**
- * The current time, refreshed while somebody is resting; [onTick] lets finished rests be
- * applied. Does nothing otherwise.
+ * The current time for countdowns, refreshed only while something is being timed. Display
+ * only: rests and training are finished by the application, never from here.
  */
 @Composable
-internal fun recoveryClock(resting: Boolean, onTick: () -> Unit): Long {
+internal fun countdownClock(active: Boolean): Long {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    val tick by rememberUpdatedState(onTick)
-    LaunchedEffect(resting) {
-        while (resting) {
+    LaunchedEffect(active) {
+        while (active) {
             now = System.currentTimeMillis()
-            tick()
             delay(500)
         }
     }
     return now
+}
+
+internal fun secondsLeft(until: Long, now: Long): Long = ((until - now).coerceAtLeast(0L) + 999) / 1000
+
+/** A Hero's fighting stats: equipment first, then what fatigue and stress leave of them. */
+internal fun fightingStats(hero: Hero, gear: HeroGear) =
+    ConditionRules.fightingStats(effectiveStats(hero.stats, hero.id, gear.inventory), hero.condition)
+
+internal fun readable(name: String): String =
+    name.lowercase(Locale.US).replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+/** One line per trait; the numbers behind them live in the domain rules. */
+internal fun traitSummary(trait: PersonalityTrait): String = when (trait) {
+    PersonalityTrait.BRAVE -> "Half the stress from expeditions. Wanders out into the yard."
+    PersonalityTrait.CAUTIOUS ->
+        "Shaken more by expeditions, but calms better when resting. Trains carefully and lingers."
+    PersonalityTrait.DISCIPLINED -> "+15% training EXP with less fatigue. Drawn to the Training Room."
+    PersonalityTrait.IMPULSIVE -> "Tires faster in training and bounces back faster. Never stays long."
+    PersonalityTrait.LOYAL -> "Loses half as much loyalty and builds trust. Seeks company."
+    PersonalityTrait.AMBITIOUS -> "+25% training EXP but tires more and takes defeat hard. Breeds rivalry."
+}
+
+internal fun blockText(block: TrainingBlock): String = when (block) {
+    TrainingBlock.DEAD -> "Fallen."
+    TrainingBlock.CRITICAL -> "In critical condition."
+    TrainingBlock.ON_EXPEDITION -> "Away on an expedition."
+    TrainingBlock.INJURED -> "Injured. Must rest first."
+    TrainingBlock.ALREADY_TRAINING -> "Already training."
+    TrainingBlock.RESTING -> "Resting."
+    TrainingBlock.TOO_STRESSED -> "Too stressed to train. Rest first."
+    TrainingBlock.TOO_TIRED -> "Too tired for this. Rest first."
+    TrainingBlock.MAX_LEVEL -> "Already at the highest level."
 }
 
 /** Every Hero with its attributes, equipment and status. [heroes] is null while loading. */
@@ -102,10 +145,8 @@ fun HeroRosterScreen(
     heroes: List<Hero>?,
     gear: HeroGear,
     onSelect: (String) -> Unit,
-    onTick: () -> Unit,
     onBack: () -> Unit
 ) {
-    recoveryClock(gear.recoveries.isNotEmpty(), onTick)
     GameScreen("HERO ROSTER", onBack) {
         when {
             heroes == null -> Text("Loading heroes…", color = Muted, fontSize = 12.sp)
@@ -128,7 +169,7 @@ internal fun HeroCard(
     highlighted: Boolean = false,
     onClick: () -> Unit
 ) {
-    val stats = effectiveStats(hero.stats, hero.id, gear.inventory)
+    val stats = fightingStats(hero, gear)
     val worn = gear.inventory.filter { it.equippedBy == hero.id }.joinToString { it.template.name }
     GameCard(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -150,6 +191,11 @@ internal fun HeroCard(
                     StatLine(assets, "exp", "EXP", experienceText(hero))
                 }
                 StatLine(assets, "equipment", "Equipment", worn.ifEmpty { "None" })
+                val traits = hero.identity.personalityTraits.joinToString { readable(it.name) }
+                Text(
+                    "Fatigue ${hero.condition.fatigue}  Stress ${hero.condition.stress}  ${traits}".trim(),
+                    color = Muted, fontSize = 10.sp
+                )
                 Text("Location: ${locationLabel(hero.location)}", color = Muted, fontSize = 10.sp)
             }
         }
@@ -166,15 +212,12 @@ private fun experienceText(hero: Hero): String {
 fun HeroDetailScreen(
     assets: WorldAssets,
     hero: Hero?,
+    roster: List<Hero>,
     gear: HeroGear,
-    onEquip: (itemId: String, heroId: String) -> Unit,
-    onUnequip: (itemId: String) -> Unit,
-    onRest: (heroId: String) -> Unit,
-    onTick: () -> Unit,
-    onMove: (heroId: String, destination: HeroLocation) -> Unit,
+    actions: HeroActions,
     onBack: () -> Unit
 ) {
-    val now = recoveryClock(hero != null && hero.id in gear.recoveries, onTick)
+    val now = countdownClock(hero != null && (hero.id in gear.recoveries || hero.id in gear.training))
     GameScreen("HERO DETAIL", onBack) {
         if (hero == null) {
             Text("Loading hero…", color = Muted, fontSize = 12.sp)
@@ -185,32 +228,34 @@ fun HeroDetailScreen(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Attributes(assets, hero, gear, now, onRest)
-                Whereabouts(hero, gear.destinations, onMove)
-                Biography(hero)
+                Identity(assets, hero, gear)
+                Condition(assets, hero)
+                Activity(hero, gear, now, actions)
             }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Equipment(assets, hero, gear, onEquip, onUnequip)
+                Personality(hero)
+                Relationships(hero, roster, gear.relationships)
+                Equipment(assets, hero, gear, actions.equip, actions.unequip)
             }
         }
     }
 }
 
 @Composable
-private fun Attributes(
-    assets: WorldAssets,
-    hero: Hero,
-    gear: HeroGear,
-    now: Long,
-    onRest: (String) -> Unit
-) {
-    val status = gear.statusOf(hero)
-    val stats = effectiveStats(hero.stats, hero.id, gear.inventory)
-    val bonus = stats - hero.stats
-    fun withBonus(total: Int, extra: Int) = if (extra == 0) "$total" else "$total (+$extra)"
+private fun SectionTitle(title: String) {
+    Text(title, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+}
+
+/** Name, rank and progression. */
+@Composable
+private fun Identity(assets: WorldAssets, hero: Hero, gear: HeroGear) {
+    val stats = fightingStats(hero, gear)
+    val bonus = effectiveStats(hero.stats, hero.id, gear.inventory) - hero.stats
+    fun withBonus(total: Int, extra: Int) = if (extra == 0) "$total" else "$total (gear +$extra)"
+    val skills = hero.progression.skillLevels.entries.joinToString { "${it.key.value} Lv ${it.value}" }
 
     GameCard(Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,12 +263,13 @@ private fun Attributes(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(hero.identity.name, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Black)
                 Text("${hero.identity.rarity} ${hero.identity.classType}", color = Accent, fontSize = 11.sp)
-                Text("Level ${hero.progression.level}", color = PrimaryText, fontSize = 12.sp)
-                StatusChip(status)
+                Text(
+                    "Level ${hero.progression.level}  Advancement rank ${hero.progression.advancementRank}",
+                    color = PrimaryText, fontSize = 12.sp
+                )
+                StatusChip(gear.statusOf(hero))
             }
         }
-        StatLine(assets, "hp", "HP", "${hero.condition.currentHp} / ${hero.condition.maxHp}")
-        StatBar(hero.condition.currentHp / hero.condition.maxHp.toFloat(), Health, Modifier.fillMaxWidth())
         StatLine(assets, "exp", "EXP", experienceText(hero))
         val next = LevelCurve.experienceToNext(hero.progression.level)
         StatBar(
@@ -233,21 +279,145 @@ private fun Attributes(
         StatLine(assets, "attack", "Attack", withBonus(stats.attack, bonus.attack))
         StatLine(assets, "defense", "Defense", withBonus(stats.defense, bonus.defense))
         StatLine(assets, "speed", "Speed", withBonus(stats.speed, bonus.speed))
-
-        if (status == HeroStatus.INJURED) {
-            Text("Injured heroes cannot join an expedition until they have rested.", color = Muted, fontSize = 10.sp)
-            GameButton(
-                "REST (${RecoverHeroesUseCase.REST_MILLIS / 1000}s)",
-                Modifier.fillMaxWidth()
-            ) { onRest(hero.id.value) }
+        val percent = ConditionRules.performancePercent(hero.condition)
+        if (percent < 100) {
+            Text("Fights at $percent% because of fatigue or stress.", color = Health, fontSize = 10.sp)
         }
-        val readyAt = gear.recoveries[hero.id]
+        Text("Skills", color = Muted, fontSize = 10.sp)
+        Text(skills.ifEmpty { "Power Strike, Guard (battle commands)" }, color = PrimaryText, fontSize = 11.sp)
+    }
+}
+
+/** High fatigue and stress are bad, so the bar turns from calm to alarming as they rise. */
+private fun strainColor(value: Int): Color = when {
+    value >= ConditionRules.EXHAUSTED_FATIGUE -> Health
+    value >= ConditionRules.TIRED_FATIGUE -> Gold
+    else -> Good
+}
+
+@Composable
+private fun Gauge(label: String, value: Int, color: Color) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Muted, fontSize = 10.sp)
+        Text("$value / 100", color = PrimaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+    StatBar(value / 100f, color, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun Condition(assets: WorldAssets, hero: Hero) {
+    val condition = hero.condition
+    val injury = when (hero.lifeState) {
+        HeroLifeState.ALIVE -> "No injury"
+        HeroLifeState.INJURED -> "Injured: cannot fight or train until rested"
+        HeroLifeState.CRITICAL -> "Critical: needs rescue"
+        HeroLifeState.DEAD -> "Fallen"
+    }
+    GameCard(Modifier.fillMaxWidth()) {
+        SectionTitle("CONDITION")
+        StatLine(assets, "hp", "HP", "${condition.currentHp} / ${condition.maxHp}")
+        StatBar(condition.currentHp / condition.maxHp.toFloat(), Health, Modifier.fillMaxWidth())
+        Text(
+            injury,
+            color = if (hero.lifeState == HeroLifeState.ALIVE) Muted else Health,
+            fontSize = 10.sp
+        )
+        Gauge("Fatigue", condition.fatigue, strainColor(condition.fatigue))
+        Gauge("Stress", condition.stress, strainColor(condition.stress))
+        Gauge("Loyalty", condition.loyalty, Accent)
+        val notes = listOfNotNull(
+            when {
+                condition.fatigue >= ConditionRules.SPENT_FATIGUE -> "Spent: cannot fight or train until rested."
+                condition.fatigue >= ConditionRules.EXHAUSTED_FATIGUE -> "Exhausted: stops wandering."
+                condition.fatigue >= ConditionRules.TIRED_FATIGUE -> "Tired: walks slowly."
+                else -> null
+            },
+            when {
+                condition.stress >= ConditionRules.BREAKING_STRESS -> "Breaking: refuses to train."
+                condition.stress >= ConditionRules.HIGH_STRESS ->
+                    "Stressed: seeks quiet and learns less from training."
+                else -> null
+            }
+        )
+        notes.forEach { Text(it, color = Gold, fontSize = 10.sp) }
+    }
+}
+
+/** What the Hero is doing, where, and what can be ordered. */
+@Composable
+private fun Activity(hero: Hero, gear: HeroGear, now: Long, actions: HeroActions) {
+    val session = gear.training[hero.id]
+    val readyAt = gear.recoveries[hero.id]
+    GameCard(Modifier.fillMaxWidth()) {
+        SectionTitle("ACTIVITY")
+        Text(
+            if (session != null) "Training: ${session.program.title}" else gear.statusOf(hero).label,
+            color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold
+        )
+        Text("Location: ${locationLabel(hero.location)}", color = Muted, fontSize = 10.sp)
+        if (session != null) {
+            Text("${secondsLeft(session.endsAtEpochMs, now)} s left", color = Gold, fontSize = 11.sp)
+            StatBar(session.progress(now), Gold, Modifier.fillMaxWidth())
+            Text("Stopping early costs fatigue and gives no EXP.", color = Muted, fontSize = 10.sp)
+            GameButton("STOP TRAINING", Modifier.fillMaxWidth()) { actions.stopTraining(hero.id.value) }
+        }
         if (readyAt != null) {
-            val left = ((readyAt - now).coerceAtLeast(0) + 999) / 1000
-            Text("Recovering: $left s left", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Recovering: ${secondsLeft(readyAt, now)} s left", color = Gold, fontSize = 11.sp)
             StatBar(
                 1f - (readyAt - now) / RecoverHeroesUseCase.REST_MILLIS.toFloat(),
                 Gold, Modifier.fillMaxWidth()
+            )
+        } else if (hero.canStartRest) {
+            val relief = conditionChange(ConditionEvent.Rested, hero.identity.personalityTraits)
+            Text(
+                "Rest removes up to ${-relief.fatigue} fatigue and ${-relief.stress} stress" +
+                    if (hero.lifeState == HeroLifeState.INJURED) ", and heals all HP." else ".",
+                color = Muted, fontSize = 10.sp
+            )
+            GameButton(
+                "REST (${RecoverHeroesUseCase.REST_MILLIS / 1000}s)",
+                Modifier.fillMaxWidth()
+            ) { actions.rest(hero.id.value) }
+        }
+        if (hero.activityState == HeroActivityState.AVAILABLE) {
+            gear.destinations.filter { it != hero.location }.forEach { destination ->
+                GameButton(
+                    "MOVE TO ${locationLabel(destination).uppercase(Locale.US)}",
+                    Modifier.fillMaxWidth()
+                ) { actions.move(hero.id.value, destination) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Personality(hero: Hero) {
+    GameCard(Modifier.fillMaxWidth()) {
+        SectionTitle("PERSONALITY")
+        if (hero.identity.personalityTraits.isEmpty()) Text("None", color = Muted, fontSize = 11.sp)
+        hero.identity.personalityTraits.sorted().forEach { trait ->
+            Text(readable(trait.name), color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(traitSummary(trait), color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+/** Shown only once there is someone to have a relationship with. */
+@Composable
+private fun Relationships(hero: Hero, roster: List<Hero>, relationships: List<Relationship>) {
+    val known = relationships.mapNotNull { bond ->
+        val other = bond.pair.other(hero.id)
+        roster.firstOrNull { it.id == other }?.let { it to bond }
+    }
+    if (known.isEmpty()) return
+    GameCard(Modifier.fillMaxWidth()) {
+        SectionTitle("RELATIONSHIPS")
+        known.forEach { (other, bond) ->
+            Text(other.identity.name, color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Friendship ${bond.friendship}  Trust ${bond.trust}  " +
+                    "Respect ${bond.respect}  Rivalry ${bond.rivalry}",
+                color = Muted, fontSize = 10.sp
             )
         }
     }
@@ -263,43 +433,6 @@ internal fun locationLabel(location: HeroLocation): String = when (location) {
     HeroLocation.SUMMONING_ROOM -> "Summoning Room"
     HeroLocation.EXPEDITION -> "On expedition"
     HeroLocation.NONE -> "Gone"
-}
-
-/** Where the Hero is, and where an idle Hero can be sent. */
-@Composable
-private fun Whereabouts(
-    hero: Hero,
-    destinations: List<HeroLocation>,
-    onMove: (heroId: String, destination: HeroLocation) -> Unit
-) {
-    GameCard(Modifier.fillMaxWidth()) {
-        Text("LOCATION", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
-        Text(locationLabel(hero.location), color = PrimaryText, fontSize = 12.sp)
-        if (hero.activityState == HeroActivityState.AVAILABLE) {
-            destinations.filter { it != hero.location }.forEach { destination ->
-                GameButton(
-                    "MOVE TO ${locationLabel(destination).uppercase(Locale.US)}",
-                    Modifier.fillMaxWidth()
-                ) { onMove(hero.id.value, destination) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Biography(hero: Hero) {
-    val skills = hero.progression.skillLevels.entries.joinToString { "${it.key.value} Lv ${it.value}" }
-    GameCard(Modifier.fillMaxWidth()) {
-        listOf(
-            "Fatigue / Stress" to "${hero.condition.fatigue} / ${hero.condition.stress}",
-            "Loyalty" to "${hero.condition.loyalty}",
-            "Personality" to hero.identity.personalityTraits.joinToString().ifEmpty { "None" },
-            "Skills" to skills.ifEmpty { "Power Strike, Guard (battle commands)" }
-        ).forEach { (label, value) ->
-            Text(label, color = Muted, fontSize = 10.sp)
-            Text(value, color = PrimaryText, fontSize = 12.sp)
-        }
-    }
 }
 
 @Composable
@@ -378,8 +511,9 @@ data class HeroActions(
     val equip: (itemId: String, heroId: String) -> Unit,
     val unequip: (itemId: String) -> Unit,
     val rest: (heroId: String) -> Unit,
-    val tick: () -> Unit,
-    val move: (heroId: String, destination: HeroLocation) -> Unit
+    val move: (heroId: String, destination: HeroLocation) -> Unit,
+    val startTraining: (heroId: String, program: TrainingProgram) -> Unit,
+    val stopTraining: (heroId: String) -> Unit
 )
 
 /** The roster, or the detail of [selectedId]: the same two screens wherever they are opened. */
@@ -397,13 +531,13 @@ fun HeroBook(
 ) {
     if (selectedId == null) {
         FadeIn("roster") {
-            HeroRosterScreen(assets, heroes, gear, onSelect, actions.tick, onClose)
+            HeroRosterScreen(assets, heroes, gear, onSelect, onClose)
         }
     } else {
         FadeIn(selectedId) {
             HeroDetailScreen(
-                assets, detail?.takeIf { it.id.value == selectedId }, gear,
-                actions.equip, actions.unequip, actions.rest, actions.tick, actions.move, onCloseDetail
+                assets, detail?.takeIf { it.id.value == selectedId }, heroes.orEmpty(), gear,
+                actions, onCloseDetail
             )
         }
     }

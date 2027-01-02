@@ -212,6 +212,7 @@ class ExpeditionViewModel(
         StartRejection.EXPEDITION_IN_PROGRESS -> "An expedition is already under way."
         StartRejection.INVALID_PARTY -> "This party cannot enter."
         StartRejection.HERO_UNAVAILABLE -> "That hero cannot leave right now."
+        StartRejection.HERO_EXHAUSTED -> "That hero is too tired. Let them rest first."
     }
 
     companion object {
@@ -232,10 +233,11 @@ class ExpeditionViewModel(
                     PlayRoundUseCase(
                         game.transaction, game.heroRepository, game.expeditionRepository,
                         game.progressRepository, game.inventoryRepository, game.resourceRepository,
-                        game.facilityUnlocks, game.baseRepository, clock
+                        game.facilityUnlocks, game.baseRepository, game.relationships, clock
                     ),
                     RetreatExpeditionUseCase(
-                        game.transaction, game.heroRepository, game.expeditionRepository, game.baseRepository
+                        game.transaction, game.heroRepository, game.expeditionRepository, game.baseRepository,
+                        game.progressRepository, game.relationships, clock
                     ),
                     AcknowledgeExpeditionUseCase(game.transaction, game.expeditionRepository),
                     game.recovery,

@@ -14,6 +14,8 @@ import com.infiniteascension.core.domain.combat.BattleAction
 import com.infiniteascension.core.domain.combat.BattleEngine
 import com.infiniteascension.core.domain.combat.BattleEvent
 import com.infiniteascension.core.domain.combat.BattleOutcome
+import com.infiniteascension.core.domain.condition.ConditionEvent
+import com.infiniteascension.core.domain.condition.applyCondition
 import com.infiniteascension.core.domain.dungeon.FloorCatalog
 import com.infiniteascension.core.domain.dungeon.FloorDefinition
 import com.infiniteascension.core.domain.equipment.EquipmentCatalog
@@ -26,6 +28,7 @@ import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.gainExperience
 import com.infiniteascension.core.domain.hero.restingLocation
 import com.infiniteascension.core.domain.progression.FloorRecord
+import com.infiniteascension.core.domain.relationship.RelationshipEvent
 import com.infiniteascension.core.domain.resource.ResourceType
 import kotlin.random.Random
 
@@ -44,6 +47,7 @@ class PlayRoundUseCase(
     private val resources: ResourceRepository,
     private val unlocks: SyncFacilityUnlocksUseCase,
     private val rooms: BaseRepository,
+    private val relationships: RecordRelationshipUseCase,
     private val clock: () -> Long
 ) {
     /**
@@ -81,9 +85,12 @@ class PlayRoundUseCase(
         for (member in expedition.battle.party) {
             val hero = heroes.findById(HeroId(member.id)) ?: continue
             val grown = hero.gainExperience(reward.experience).hero.returnFromExpedition()
-            heroes.save(grown)
+            val hpLost = (member.maxHp - member.hp) * 100 / member.maxHp
+            val after = grown.applyCondition(ConditionEvent.ExpeditionWon(hpLost))
+            heroes.save(forceRestIfSpent(after, clock(), progress, rooms))
             if (lead == null) lead = hero to grown
         }
+        relationships(expedition.battle.party.map { HeroId(it.id) }, RelationshipEvent.EXPEDITION_VICTORY)
 
         val credits = mapOf(ResourceType.GOLD to reward.gold, ResourceType.MATERIAL to reward.material)
             .filterValues { it > 0L }
@@ -137,8 +144,11 @@ class PlayRoundUseCase(
         val restAt = restingLocation(rooms.all())
         for (member in expedition.battle.party) {
             val hero = heroes.findById(HeroId(member.id)) ?: continue
-            heroes.save(hero.markInjured(1).startActivity(HeroActivityState.RESTING, restAt))
+            val carried = hero.markInjured(1).startActivity(HeroActivityState.RESTING, restAt)
+                .applyCondition(ConditionEvent.ExpeditionLost)
+            heroes.save(forceRestIfSpent(carried, clock(), progress, rooms))
         }
+        relationships(expedition.battle.party.map { HeroId(it.id) }, RelationshipEvent.EXPEDITION_DEFEAT)
         return expedition.copy(status = ExpeditionStatus.DEFEAT)
     }
 

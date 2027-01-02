@@ -8,7 +8,7 @@ import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.hero.isOpenToHeroes
 
-enum class MoveResult { MOVED, UNKNOWN_HERO, HERO_BUSY, INVALID_DESTINATION, ROOM_CLOSED }
+enum class MoveResult { MOVED, UNKNOWN_HERO, HERO_BUSY, INVALID_DESTINATION, ROOM_CLOSED, HERO_ELSEWHERE }
 
 /** The only way a player changes where a Hero stands. Read, check and write are one transaction. */
 class MoveHeroUseCase(
@@ -16,13 +16,15 @@ class MoveHeroUseCase(
     private val heroes: HeroRepository,
     private val rooms: BaseRepository
 ) {
-    suspend operator fun invoke(id: HeroId, destination: HeroLocation): MoveResult =
+    /** [from], when given, refuses a late request for a Hero who has since been moved elsewhere. */
+    suspend operator fun invoke(id: HeroId, destination: HeroLocation, from: HeroLocation? = null): MoveResult =
         transaction.inTransaction {
             val hero = heroes.findById(id)
             val room = destination.room
             when {
                 hero == null -> MoveResult.UNKNOWN_HERO
                 hero.activityState != HeroActivityState.AVAILABLE -> MoveResult.HERO_BUSY
+                from != null && hero.location != from -> MoveResult.HERO_ELSEWHERE
                 !destination.isAtBase -> MoveResult.INVALID_DESTINATION
                 room != null && rooms.all().none { it.type == room && it.isOpenToHeroes() } ->
                     MoveResult.ROOM_CLOSED

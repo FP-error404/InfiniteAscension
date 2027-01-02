@@ -8,6 +8,8 @@ import com.infiniteascension.core.common.HeroId
 import com.infiniteascension.core.common.RoomId
 import com.infiniteascension.core.data.local.GameDatabase
 import com.infiniteascension.core.data.local.VERSION_4_SQL
+import com.infiniteascension.core.data.local.VERSION_5_SQL
+import com.infiniteascension.core.data.local.VERSION_6_SQL
 import com.infiniteascension.core.data.repository.RoomBaseRepository
 import com.infiniteascension.core.data.repository.RoomExpeditionRepository
 import com.infiniteascension.core.data.repository.RoomHeroRepository
@@ -16,13 +18,16 @@ import com.infiniteascension.core.data.repository.RoomInteriorPositionRepository
 import com.infiniteascension.core.data.repository.RoomInventoryRepository
 import com.infiniteascension.core.data.repository.RoomPlayerBaseRepository
 import com.infiniteascension.core.data.repository.RoomProgressRepository
+import com.infiniteascension.core.data.repository.RoomRelationshipRepository
 import com.infiniteascension.core.data.repository.RoomResourceRepository
+import com.infiniteascension.core.data.repository.RoomTrainingRepository
 import com.infiniteascension.core.domain.base.RoomStatus
 import com.infiniteascension.core.domain.base.RoomType
 import com.infiniteascension.core.domain.hero.HeroActivityState
 import com.infiniteascension.core.domain.hero.HeroClassType
 import com.infiniteascension.core.domain.hero.HeroLocation
 import com.infiniteascension.core.domain.hero.HeroStats
+import com.infiniteascension.core.domain.hero.PersonalityTrait
 import com.infiniteascension.core.domain.player.PlayerBaseState
 import com.infiniteascension.core.domain.player.WorldPosition
 import com.infiniteascension.core.domain.resource.ResourceType
@@ -84,7 +89,7 @@ class MigrationTest {
 
         val wallet = RoomResourceRepository(db).observeWallet().first()
         assertEquals(12_500L, wallet.balanceOf(ResourceType.GOLD))
-        assertEquals(6, db.openHelper.readableDatabase.version)
+        assertEquals(7, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -112,7 +117,7 @@ class MigrationTest {
         rooms.save(RoomType.LOBBY, PlayerBaseState(WorldPosition(5f, 6f)))
         assertEquals(WorldPosition(5f, 6f), rooms.load(RoomType.LOBBY)?.position)
         assertEquals("Astra", RoomHeroRepository(db).findById(HeroId("hero-1"))?.identity?.name)
-        assertEquals(6, db.openHelper.readableDatabase.version)
+        assertEquals(7, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -169,7 +174,7 @@ class MigrationTest {
         )
         assertEquals(WorldPosition(321f, 222f), RoomPlayerBaseRepository(db).load()?.position)
         assertTrue(RoomHeroPositionRepository(db).all().isEmpty())
-        assertEquals(6, db.openHelper.readableDatabase.version)
+        assertEquals(7, db.openHelper.readableDatabase.version)
     }
 
     @Test
@@ -178,6 +183,29 @@ class MigrationTest {
         val db = GameDatabase.create(app).also { database = it }
 
         assertEquals(HeroLocation.RECREATION_ROOM, locations(db)["resting"])
+    }
+
+    @Test
+    fun upgradingAVersionSixSaveKeepsItsStateAndAddsEmptyLifeTables() = runBlocking {
+        upgradeFixtureToVersionFour("ACTIVE")
+        val raw = app.openOrCreateDatabase(GameDatabase.DATABASE_NAME, Context.MODE_PRIVATE, null)
+        (VERSION_5_SQL + VERSION_6_SQL).forEach(raw::execSQL)
+        raw.execSQL("INSERT INTO hero_recovery VALUES ('resting', 123456789)")
+        raw.execSQL("INSERT INTO hero_positions VALUES ('idle','LOBBY',10.0,20.0,1)")
+        raw.version = 6
+        raw.close()
+
+        val db = GameDatabase.create(app).also { database = it }
+
+        assertEquals(7, db.openHelper.readableDatabase.version)
+        val heroes = RoomHeroRepository(db)
+        assertEquals(5, heroes.observeAll().first().size)
+        assertEquals(setOf(PersonalityTrait.BRAVE), heroes.findById(HeroId("hero-1"))?.identity?.personalityTraits)
+        assertEquals(80, heroes.findById(HeroId("hero-1"))?.condition?.loyalty)
+        assertEquals(mapOf(HeroId("resting") to 123456789L), RoomProgressRepository(db).recoveries())
+        assertEquals(1, RoomHeroPositionRepository(db).all().size)
+        assertTrue(RoomTrainingRepository(db).all().isEmpty())
+        assertTrue(RoomRelationshipRepository(db).observeAll().first().isEmpty())
     }
 
     @Test
