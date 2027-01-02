@@ -141,7 +141,7 @@ class WorldRenderer(private val assets: WorldAssets) {
         val frame = look.sprite(actor, now)
         val at = actor.position
         val area = frame.src
-        srcActor.set(area.x, area.y, area.x + area.w, area.y + area.h)
+        assets.setSourceRect(frame.asset, area.x, area.y, area.w, area.h, srcActor)
         val left = at.x - frame.anchor.x.toFloat()
         val top = at.y - frame.anchor.y.toFloat() - look.lift(actor, now)
         dstActor.set(left, top, left + area.w, top + area.h)
@@ -165,7 +165,9 @@ class WorldRenderer(private val assets: WorldAssets) {
         val anchor = requireNotNull(manifest.assets.getValue(sheet.asset).anchor)
         val x = player.column * sheet.frameWidth
         val y = player.row * sheet.frameHeight
-        srcActor.set(x, y, x + sheet.frameWidth, y + sheet.frameHeight)
+        assets.setSourceRect(
+            sheet.asset, x, y, sheet.frameWidth, sheet.frameHeight, srcActor
+        )
         val left = snap(camera, player.x - anchor.x)
         val top = snap(camera, player.y - anchor.y)
         dstActor.set(left, top, left + sheet.frameWidth, top + sheet.frameHeight)
@@ -181,7 +183,9 @@ class WorldRenderer(private val assets: WorldAssets) {
         mirrored: Boolean = false
     ) {
         val shadow = heroShadow.src
-        src.set(shadow.x, shadow.y, shadow.x + shadow.w, shadow.y + shadow.h)
+        assets.setSourceRect(
+            heroShadow.asset, shadow.x, shadow.y, shadow.w, shadow.h, src
+        )
         val shadowLeft = snap(camera, feetX - heroShadow.anchor.x)
         val shadowTop = snap(camera, feetY - 1f - heroShadow.anchor.y)
         clip.set(shadowLeft, shadowTop, shadowLeft + shadow.w, shadowTop + shadow.h)
@@ -265,7 +269,7 @@ class WorldRenderer(private val assets: WorldAssets) {
 
     private fun blit(canvas: Canvas, item: DrawItem, paint: Paint) {
         val area = item.sprite.src
-        src.set(area.x, area.y, area.x + area.w, area.y + area.h)
+        assets.setSourceRect(item.sprite.asset, area.x, area.y, area.w, area.h, src)
         dst.set(item.x, item.y, item.x + area.w, item.y + area.h)
         canvas.drawBitmap(assets.bitmap(item.sprite.asset), src, dst, paint)
     }

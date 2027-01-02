@@ -220,7 +220,9 @@ class BattleView(
         canvas.drawOval(x - shadowRadius, y - 4f, x + shadowRadius, y + 3f, shadow)
         val left = pose.frame * def.frameWidth
         val top = def.animation(pose.animation).row * def.frameHeight
-        src.set(left, top, left + def.frameWidth, top + def.frameHeight)
+        assets.setSourceRect(
+            def.asset, left, top, def.frameWidth, def.frameHeight, src
+        )
         val dx = (x - def.anchor.x).toFloat()
         val dy = (y - def.anchor.y).toFloat()
         dst.set(dx, dy, dx + def.frameWidth, dy + def.frameHeight)
